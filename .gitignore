@@ -1,0 +1,17 @@
+# Dependências e builds
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Dados locais de runtime (SQLite e uploads)
+/data/
+.env
+.env.local
+
+# Logs e arquivos temporários
+*.log
+.DS_Store
+Thumbs.db
+
+# Artefatos locais do Reversa
+.reversa/config.user.toml

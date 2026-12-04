@@ -1,0 +1,22 @@
+{
+  "name": "rpg-game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,magenta \"npm run dev --workspace=@rpg-game/server\" \"npm run dev --workspace=@rpg-game/web\"",
+    "build": "npm run build --workspace=@rpg-game/shared && npm run build --workspace=@rpg-game/web && npm run build --workspace=@rpg-game/server",
+    "start": "npm run start --workspace=@rpg-game/server",
+    "test": "npm run build --workspace=@rpg-game/shared && npm run test --workspace=@rpg-game/server",
+    "typecheck": "npm run typecheck --workspace=@rpg-game/shared && npm run typecheck --workspace=@rpg-game/server && npm run typecheck --workspace=@rpg-game/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

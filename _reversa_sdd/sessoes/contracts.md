@@ -8,9 +8,9 @@
 
 ### HTTP (`/api`)
 
-- **Content-Type:** `application/json` (limite de payload: `2mb`, `apps/server/src/app.ts:56`). 🟢
-- **Autenticação (`masterAuth`):** aplicada a todas as 4 rotas de sessão sob `/api`. Em `AUTH_MODE=local`, injeta `req.master = { id: 'local-master-1', name: 'Mestre Local', role: 'master' }`; em `AUTH_MODE=credentials`, sempre retorna `401 UNAUTHORIZED` (`apps/server/src/middleware/master-identity.ts:19-34`). 🟢
-- **Envelope de erro padrão (`errorHandler`):** `apps/server/src/utils/errors.ts:17-65` 🟢
+- **Content-Type:** `application/json` (limite de payload: `2mb`, `apps/server/src/app.ts:41`). 🟢
+- **Autenticação (`masterAuth`):** aplicada a todas as 4 rotas de sessão sob `/api`. Em `AUTH_MODE=local`, injeta `req.master = { id: 'local-master-1', name: 'Mestre Local', role: 'master' }`; em `AUTH_MODE=credentials`, sempre retorna `401 UNAUTHORIZED` (`apps/server/src/middleware/master-identity.ts:18-38`). 🟢
+- **Envelope de erro padrão (`errorHandler`):** `apps/server/src/utils/errors.ts:17-69` 🟢
   ```json
   {
     "error": {
@@ -23,7 +23,7 @@
 
 ### WebSocket (Socket.IO `/session`)
 
-- **Namespace:** `/session` (`session.gateway.ts:26`), compartilhando o servidor HTTP Express com CORS aberto (`origin: true`, `apps/server/src/app.ts:48-51`). 🟢
+- **Namespace:** `/session` (`session.gateway.ts:26`), compartilhando o servidor HTTP Express com CORS aberto (`cors: { origin: '*' }`, `apps/server/src/app.ts:29-31`). 🟢
 - **Salas internas por sessão:** `session:<sessionId>:public`, `session:<sessionId>:master` e `session:<sessionId>:player:<participantId>` (`session.gateway.ts:30-36,145`). 🟢
 - **Envelope de Ack padrão (`AckFn`):** `session.gateway.ts:14` 🟢
   ```json
@@ -62,7 +62,7 @@
       "id": "uuid",
       "campaignId": "uuid",
       "roomCode": "ABCDEF",
-      "inviteUrl": "http://localhost:5173/join/ABCDEF",
+      "inviteUrl": "http://localhost:3000/join/ABCDEF",
       "controlMode": "LOCKED_NARRATION | PLAYER_TURN | FREE_EXPLORATION",
       "activePlayerId": "uuid | null",
       "activeScenarioId": "uuid | null",
@@ -107,9 +107,9 @@
   }
   ```
 - **Regras relevantes:**
-  - Valida `status === 'active'` e lotação `< 8` **antes** de checar reentrada (`IR-09`). 🟢
-  - Se `characterId` já está vinculado à sessão, atualiza `player_name`/`connection_status = 'online'` e retorna o mesmo `playerToken` (`IR-01`). 🟢
-  - **Lacuna (`ACH-03`):** rota protegida por `masterAuth`, sem endpoint público por `roomCode` e sem checagem de `campaigns.owner_id`. 🔴
+  - Valida `status === 'active'` e lotação `< 8` **antes** de checar reentrada no código legado (`IR-09`). **Decisão validada para evolução:** validar `playerToken` de reentrada antes do limite de 8 participantes (sem ocupar nova vaga) e exigir `releaseParticipant` pelo Mestre para transferência de dispositivo ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-6]). 🟢
+  - No código legado, se `characterId` já está vinculado à sessão, atualiza `player_name`/`connection_status = 'online'` e retorna o mesmo `playerToken` (`IR-01`). **Decisão validada para evolução:** bloquear reentrada em personagem já vinculado por outro dispositivo até `releaseParticipant` pelo Mestre ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-3]). 🟢
+  - **Fluxo público de entrada (`ACH-03`):** no código legado, a rota é protegida por `masterAuth`, sem endpoint público por `roomCode` e sem checagem de `campaigns.owner_id`. **Decisão validada para evolução:** expor endpoints públicos por `roomCode` fora de `masterAuth`, incorporando as telas de Jogador Mobile (`/join/:roomCode`) e Mesa Compartilhada (`TABLETOP_VIEW`) na SPA `apps/web` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-3]). 🟢
 - **Resposta `201 Created`:**
   ```json
   {
@@ -131,7 +131,7 @@
 - **Origem:** `session.routes.ts:55-67`, `session-engine.ts:297-309`
 - **Path Params:** `sessionId: string`, `participantId: string`
 - **Body:** nenhum.
-- **Comportamento:** remove fisicamente o participante de `session_participants` (invalidando o `playerToken`) e limpa `live_sessions.active_player_id` se coincidir com `participantId` (mantendo `control_mode` intacto). Não valida `campaigns.owner_id`. 🟡
+- **Comportamento:** remove fisicamente o participante de `session_participants` (invalidando o `playerToken`) e limpa `live_sessions.active_player_id` se coincidir com `participantId` (mantendo `control_mode` intacto). Não valida `campaigns.owner_id` (`session.routes.ts:55-67`, `session-engine.ts:297-309`). 🟢
 - **Resposta `200 OK` (retornada na raiz):**
   ```json
   {
@@ -160,11 +160,11 @@
   ```
 - **Regras por papel:**
   - Sem `role` ou sem sessão resolvida (`sessionId`/`roomCode`): emite `session:error { code: "INVALID_HANDSHAKE", message: "Sessão ou papel inválido." }` e desconecta. 🟢
-  - `HOST_MASTER`: entra em `:master`, cancela timer de queda, marca `masterConnected = true`, recebe `session:master_state` e notifica `:public` com `session:master_status { connected: true }` + `session:state`. **Lacuna (`ACH-01`):** não valida credencial de Mestre. 🔴
+  - `HOST_MASTER`: entra em `:master`, cancela timer de queda, marca `masterConnected = true`, recebe `session:master_state` e notifica `:public` com `session:master_status { connected: true }` + `session:state`. No código legado, não valida credencial de Mestre (`ACH-01`). **Decisão validada para evolução:** exigir autenticação explícita no handshake `HOST_MASTER` (token efêmero de sessão do Mestre em `local`; cookie `HTTPOnly`/`Secure`/`SameSite` ou JWT Bearer validando posse da campanha em `credentials`) e remover `sessionId` de `PublicSessionState` caso desnecessário ao cliente público ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-1]). 🟢
   - `TABLETOP_VIEW`: entra em `:public` e recebe `session:state`. 🟢
   - `PLAYER`: entra em `:public`; se `playerToken` casar com participante da sessão, entra também em `session:<id>:player:<participantId>`, marca `connection_status = 'online'` e dispara `broadcastState`; por fim envia `session:state` ao próprio socket (sem token válido permanece conectado como espectador somente leitura). 🟢
   - Se `sessionId` não existir no banco ao montar estado: emite `session:error { code: "NOT_FOUND", message }` e desconecta. 🟢
-  - **Observação (`ACH-12`):** o handshake não bloqueia conexões em sessões com `status = 'closed'`. 🟡
+  - **Observação (`ACH-12`):** no código legado, o handshake não bloqueia conexões em sessões com `status = 'closed'` (`session-engine.ts:181-186`, `session.gateway.ts:111-151`). **Decisão validada para evolução:** bloquear uniformemente conexões WS e mutações em sessões `'closed'`, impedir `startSession` em campanhas `'archived'` e remover `'paused'` dos contratos ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-9]). 🟢
 
 ---
 
@@ -191,10 +191,10 @@ Todos exigem `role === 'HOST_MASTER'` (caso contrário ack `{ ok: false, error: 
     "participantId": "uuid (obrigatório)",
     "canMove": true,
     "canRollDice": true,
-    "requestedDice": "d4 | d6 | d8 | d10 | d12 | d20 | d100 | null (padrão null)"
+    "requestedDice": "D4 | D6 | D8 | D10 | D12 | D20 | null (padrão null)"
   }
   ```
-- **Falhas (`COMMAND_FAILED` no ack):** participante inexistente na sessão ou erro Zod. (Não verifica `status === 'closed'`). 🟡
+- **Falhas (`COMMAND_FAILED` no ack):** participante inexistente na sessão ou erro Zod. (Não verifica `status === 'closed'`, `session-engine.ts:375`). 🟢
 
 #### `master:change_scenario` 🟢
 - **Origem:** `session.gateway.ts:203-208`, `schemas.ts:163-165`, `session-engine.ts:404-448`
@@ -213,7 +213,7 @@ Todos exigem `role === 'HOST_MASTER'` (caso contrário ack `{ ok: false, error: 
   ```json
   {
     "elementVisibility": { "el-1": true },
-    "atmosphere": "default | night | fog | torch | rain",
+    "atmosphere": "default | night | fog | tension",
     "npcs": [
       {
         "id": "string (min 1)",
@@ -245,7 +245,7 @@ Todos exigem `role === 'HOST_MASTER'` (caso contrário ack `{ ok: false, error: 
 #### `master:heartbeat` 🟢
 - **Origem:** `session.gateway.ts:224-227`
 - **Payload:** nenhum; sem ack.
-- **Comportamento:** se `role === 'HOST_MASTER'`, cancela eventual timer de queda (`clearMasterTimer`). 🟢
+- **Comportamento:** no código legado, se `role === 'HOST_MASTER'`, apenas cancela eventual timer de queda (`clearMasterTimer`). **Decisão validada para evolução:** transformar `master:heartbeat` em watchdog contínuo no servidor para acionar auto-lock também em travamento de aba sem `disconnect`, e assumir `masterConnected = false` + `LOCKED_NARRATION` pós-restart ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-7]). 🟢
 
 ---
 
@@ -275,11 +275,11 @@ Ambos exigem `role === 'PLAYER'` e `participantId` resolvido via `playerToken` n
 - **Payload (`PlayerRollDiceSchema`):**
   ```json
   {
-    "diceType": "d4 | d6 | d8 | d10 | d12 | d20 | d100"
+    "diceType": "D4 | D6 | D8 | D10 | D12 | D20"
   }
   ```
 - **Sucesso:** sorteia `1..DICE_SIDES[diceType]` com `crypto.randomInt`, armazena em `lastRollMap`, registra evento `DICE_ROLL`, emite `session:dice_rolled` às salas `:public` e `:master`, dispara `broadcastState` e responde ack `{ ok: true, roll: DiceRollEvent, state: PublicSessionState }`. 🟢
-- **Observação (`ACH-11`):** `requested_dice` não é limpo após a rolagem bem-sucedida. 🟡
+- **Observação (`ACH-11`):** no código legado, `requested_dice` não é limpo após a rolagem bem-sucedida (`session-engine.ts:599-628`). **Decisão validada para evolução:** após rolagem bem-sucedida de dado solicitado (`requested_dice`), limpar `requested_dice` automaticamente e revogar `can_roll_dice` quando em `LOCKED_NARRATION` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-8]). 🟢
 - **Rejeições:** `NOT_FOUND`, `ACTION_LOCKED` (`can_roll_dice !== 1`), `INVALID_DICE` (`requested_dice` configurado difere de `diceType`), `VALIDATION_ERROR`.
 
 ---
@@ -306,14 +306,14 @@ Ambos exigem `role === 'PLAYER'` e `participantId` resolvido via `playerToken` n
   "campaignId": "uuid",
   "campaignTitle": "string",
   "roomCode": "ABCDEF",
-  "inviteUrl": "http://localhost:5173/join/ABCDEF",
+  "inviteUrl": "http://localhost:3000/join/ABCDEF",
   "status": "active | paused | closed",
   "controlMode": "LOCKED_NARRATION | PLAYER_TURN | FREE_EXPLORATION",
   "activePlayerId": "uuid | null",
   "activeScenario": "Scenario2D | null",
   "dynamicOverrides": {
     "elementVisibility": { "el-1": true },
-    "atmosphere": "default | night | fog | torch | rain",
+    "atmosphere": "default | night | fog | tension",
     "npcs": "NpcToken[]"
   },
   "tokens": [
@@ -338,14 +338,14 @@ Ambos exigem `role === 'PLAYER'` e `participantId` resolvido via `playerToken` n
       "connectionStatus": "online | disconnected",
       "canMove": false,
       "canRollDice": false,
-      "requestedDice": "d20 | null"
+      "requestedDice": "D4 | D6 | D8 | D10 | D12 | D20 | null"
     }
   ],
   "masterConnected": true,
   "lastDiceRoll": "DiceRollEvent | null"
 }
 ```
-> **Atenção (`ACH-02` / `ACH-15`):** embora `privateNotes`, `loreSummary`, `milestones`, `recentEvents` e `player_token` sejam omitidos, `activeScenario` e `dynamicOverrides.npcs` são enviados sem filtrar itens com `visible: false`. 🔴
+> **Sanitização pública (`ACH-02` / `ACH-15`):** no código legado, embora `privateNotes`, `loreSummary`, `milestones`, `recentEvents` e `player_token` sejam omitidos, `activeScenario` e `dynamicOverrides.npcs` são enviados sem filtrar itens com `visible: false`. **Decisão validada para evolução:** filtrar no servidor `activeScenario.layers.dynamicElements` com `visible: false`, omitir `spawnPoints` e filtrar `dynamicOverrides.npcs` invisíveis em `getPublicState()`, mantendo os dados completos apenas em `MasterSessionState` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-2]). 🟢
 
 #### `MasterSessionState` (`packages/shared/src/schemas.ts:323-328`) 🟢
 Estende `PublicSessionState` com:

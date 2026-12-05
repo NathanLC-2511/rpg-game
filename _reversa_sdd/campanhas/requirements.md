@@ -24,10 +24,10 @@ Agregado raiz do domínio do RPG Game responsável pelo ciclo de vida de campanh
 - **Arquivamento reversível (IR-08):** arquivar uma campanha altera apenas `status` para `'archived'` via `PATCH /campaigns/:campaignId`; nenhum registro filho é excluído e o retorno para `'active'` é permitido (`campaign.repository.ts:141-177`). 🟢
 - **Validação de campos da campanha:** `title` exige 3–100 caracteres (trimmed), `theme` exige 2–60 caracteres (trimmed), `summary` até 2000 caracteres (padrão `''`), `basicRules` até 4000 caracteres (padrão `''`) (`packages/shared/src/schemas.ts:21-35`). 🟢
 - **Snapshot apenas de escrita (ACH-05):** `POST /campaigns/:campaignId/snapshot` grava em `campaigns.snapshot_json` um JSON contendo `milestones`, `memory`, `characters`, `currentScenarioId`, `sessionNotes` (≤ 4000 chars) e `savedAt`, podendo atualizar `current_scenario_id`; entretanto, nenhum fluxo no código lê ou restaura `snapshot_json` (`campaign.routes.ts:70-92`, `campaign.repository.ts:179-199`). 🟢
-- **Referência de cenário sem validação de pertencimento (ACH-07):** `PATCH /campaigns/:campaignId` e `POST /campaigns/:campaignId/snapshot` aceitam qualquer `currentScenarioId: string | null` sem verificar se o cenário existe ou pertence à campanha, pois não há chave estrangeira no SQLite (`campaign.repository.ts:155-174,187-196`, `001_initial_schema.sql:25`). 🟡
+- **Referência de cenário sem validação de pertencimento (ACH-07):** `PATCH /campaigns/:campaignId` e `POST /campaigns/:campaignId/snapshot` aceitam qualquer `currentScenarioId: string | null` sem verificar se o cenário existe ou pertence à campanha, pois não há chave estrangeira no SQLite (`campaign.repository.ts:155-174,187-196`, `001_initial_schema.sql:23`, `packages/shared/src/schemas.ts:34,38`). 🟢
 - **Ausência de exclusão física de campanha:** não existe endpoint `DELETE /campaigns/:campaignId`; a desativação ocorre exclusivamente por arquivamento (`campaign.routes.ts:20-198`). 🟢
-- **Ausência de exigência mínima de marcos (RN-02 parcial):** embora o domínio conceitue campanhas com marcos ordenados, nenhuma regra bloqueia criar campanha ou iniciar sessão com zero marcos (`campaign.repository.ts:117-139`). 🟡
-- **Restauração por snapshot não definida:** não está decidido se `snapshot_json` deve suportar restauração efetiva de estado (marcos/memória/personagens/posições) ou atuar apenas como histórico de salvamento (`domain.md` §5). 🔴
+- **Ausência de exigência mínima de marcos (RN-02 parcial):** embora o domínio conceitue campanhas com marcos ordenados, nenhuma regra bloqueia criar campanha ou iniciar sessão com zero marcos (`campaign.repository.ts:117-139`, `session-engine.ts:188-221`). 🟢
+- **Restauração por snapshot (decisão validada para evolução — ACH-05):** no código legado atual, `campaigns.snapshot_json` é apenas gravado e não possui endpoint nem fluxo de restauração (`campaign.repository.ts:179-199`, `campaign.routes.ts:70-92`); para evolução/reimplementação, implementar restauração efetiva do snapshot acionada explicitamente pelo Mestre (nunca automaticamente), validando versão e estrutura antes de restaurar, executando a operação em transação e preservando o estado anterior para recuperação ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-11]). 🟢
 
 ## Requisitos Funcionais
 
@@ -45,11 +45,11 @@ Agregado raiz do domínio do RPG Game responsável pelo ciclo de vida de campanh
 
 | Tipo | Requisito inferido | Evidência no código | Confiança |
 |------|--------------------|---------------------|-----------|
-| Segurança | Todas as rotas de campanha exigem middleware `masterAuth` e checagem de propriedade por `owner_id` (`requireOwned`) antes de ler ou mutar qualquer recurso | `apps/server/src/app.ts:69-75`, `apps/server/src/modules/campaigns/campaign.repository.ts:109-115` | 🟢 |
+| Segurança | Todas as rotas de campanha exigem middleware `masterAuth` e checagem de propriedade por `owner_id` (`requireOwned`) antes de ler ou mutar qualquer recurso | `apps/server/src/app.ts:63-64`, `apps/server/src/modules/campaigns/campaign.repository.ts:109-115` | 🟢 |
 | Segurança | Entrada validada na borda com schemas Zod e limites explícitos de tamanho (até 20.000 chars em memória e 4.000 em regras/notas de sessão) | `packages/shared/src/schemas.ts:21-60`, `apps/server/src/modules/campaigns/campaign.routes.ts:40,61,72,97,157,168,179` | 🟢 |
 | Integridade | Operação de reordenação de marcos executada em transação explícita `BEGIN / COMMIT / ROLLBACK`; deleções em cascata habilitadas por `PRAGMA foreign_keys = ON` | `apps/server/src/modules/campaigns/campaign.repository.ts:315-332`, `apps/server/src/db/database.ts:13` | 🟢 |
 | Observabilidade | Mutações principais emitem logs estruturados JSON (`campaign.created`, `campaign.updated`, `campaign.snapshot_saved`, `campaign.memory_updated`) | `apps/server/src/modules/campaigns/campaign.routes.ts:43,63,87,99` | 🟢 |
-| Performance | Listagem de campanhas executa 3 queries de contagem por campanha retornada (padrão N+1 síncrono em SQLite local, sem paginação) | `apps/server/src/modules/campaigns/campaign.repository.ts:77-96` | 🟡 |
+| Performance | Listagem de campanhas executa 3 queries de contagem por campanha retornada (padrão N+1 síncrono em SQLite local, sem paginação) | `apps/server/src/modules/campaigns/campaign.repository.ts:72-97` | 🟢 |
 
 > Inferido a partir do código. Validar com equipe de operações.
 
@@ -113,5 +113,5 @@ Então a API responde 400 com código VALIDATION_ERROR sem alterar snapshot_json
 | `apps/server/src/modules/campaigns/campaign.repository.ts` | `CampaignRepository` (`listByOwner`, `findById`, `requireOwned`, `create`, `update`, `saveSnapshot`, `getMemory`, `updateMemory`, `listMilestones`, `createMilestone`, `updateMilestone`, `reorderMilestones`, `deleteMilestone`) | 🟢 |
 | `apps/server/src/modules/campaigns/campaign.routes.ts` | `createCampaignRoutes`, `buildCampaignDetail` | 🟢 |
 | `packages/shared/src/schemas.ts` | `CampaignStatusSchema`, `CreateCampaignSchema`, `UpdateCampaignSchema`, `SaveSnapshotSchema`, `UpdateMemorySchema`, `CreateMilestoneSchema`, `UpdateMilestoneSchema`, `ReorderMilestonesSchema`, `Campaign`, `CampaignDetail`, `CampaignContextPayload` | 🟢 |
-| `apps/server/src/db/migrations/001_initial_schema.sql` | Tabelas `campaigns`, `story_milestones`, `campaign_memory` e índices `idx_campaigns_owner`, `idx_milestones_campaign` | 🟢 |
+| `apps/server/src/db/migrations/001_initial_schema.sql` | Tabelas `campaigns`, `story_milestones`, `campaign_memory` e índices `idx_campaigns_owner_status`, `idx_milestones_campaign_order` (`L15-L44,L110-L111`) | 🟢 |
 | `apps/server/tests/master-api.test.ts` | Testes de integração de criação, listagem, detalhamento, snapshot, memória, contexto e marcos | 🟢 |

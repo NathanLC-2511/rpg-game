@@ -119,7 +119,7 @@ Origem: `packages/shared/src/schemas.ts:62-104,232-245`, `scenario.repository.ts
 - **Origem:** `scenario.routes.ts:49-58`, `scenario.repository.ts:130-178`, `packages/shared/src/schemas.ts:106`
 - **Path Params:** `campaignId: string`, `scenarioId: string`
 - **Body (`UpdateScenarioSchema = CreateScenarioSchema.partial()`):** aceita os mesmos campos de `CreateScenarioSchema` como opcionais.
-  > **Atenção (`ACH-06` / `IR-18`):** devido ao uso de `.partial()` sobre campos com `.default(...)` no Zod `^3.24.2`, omitir `gridWidth`, `gridHeight`, `tilesetTheme`, `backgroundImageUrl`, `layers` ou `spawnPoints` faz o parser preencher os valores padrão e sobrescrever os valores gravados no banco (inclusive causando `400 VALIDATION_ERROR` em cenários `image_grid` se `backgroundImageUrl` não for reenviado). 🟢
+  > **Atenção (`ACH-06` / `IR-18`):** em Zod `^3.24.2`, campos de nível raiz omitidos em `UpdateScenarioSchema = CreateScenarioSchema.partial()` (como `gridWidth`, `backgroundImageUrl` ou `layers`) retornam `undefined` e são preservados por `ScenarioRepository.update`; **porém**, se o objeto `layers` for enviado parcialmente (ex.: `{ "layers": { "atmosphere": "night" } }`), `ScenarioLayersSchema` preenche `ground: []`, `obstacles: []` e `dynamicElements: []`, sobrescrevendo e apagando as camadas omitidas em `layers_json` (`packages/shared/src/schemas.ts:83-106`, `scenario.repository.ts:169`). 🟢
   > **Atenção (`ACH-09`):** `layers.ground` não é revalidado nem redimensionado quando `gridWidth`/`gridHeight` mudam. 🟢
 - **Efeitos colaterais:** atualiza `scenarios_2d.updated_at` e `campaigns.updated_at`; **não** dispara broadcast WebSocket para sessões ativas. 🟢
 - **Resposta `200 OK`:** `{ "scenario": Scenario2D }`.

@@ -1,0 +1,2281 @@
+openapi: 3.1.0
+info:
+  title: RPG Game — API HTTP do Servidor (Master API)
+  version: 0.1.0
+  summary: Contrato OpenAPI 3.1.0 extraído por engenharia reversa do backend Express/SQLite do RPG Game.
+  description: |
+    Especificação executável de **todas as 24 operações HTTP em 19 paths** expostas pelo servidor backend (`apps/server/src/app.ts` e módulos `campaigns`, `characters`, `scenarios` e `sessions`).
+
+    ### Escala de Confiança (Reversa)
+    - 🟢 **CONFIRMADO**: verificado diretamente no código-fonte.
+    - 🟡 **INFERIDO**: comportamento deduzido a partir de efeitos colaterais ou ausência de validação no código.
+    - 🔴 **LACUNA**: comportamento incompleto, inseguro ou pendente de decisão humana.
+
+    ### Convenções Transversais (🟢 Confirmado)
+    - **Content-Type JSON**: `application/json` com limite global de `2mb` (`apps/server/src/app.ts:41`).
+    - **CORS**: aberto para todas as origens (`cors()`, `apps/server/src/app.ts:40`).
+    - **Upload de imagens**: `multipart/form-data` com limite de `5 MB` (`5.242.880` bytes) via Multer em memória (`apps/server/src/storage/asset-storage.ts:6`).
+    - **Autenticação (`masterAuth`)**: aplicada a todas as rotas sob `/api`, **exceto** `GET /api/health` e a rota estática pública `GET /uploads/{filename}` (`apps/server/src/app.ts:43-75`).
+    - **Envelope de erro**: todas as exceções passam por `errorHandler` (`apps/server/src/utils/errors.ts:17-69`), retornando `{ "error": { "code", "message", "details?" } }`.
+    - **Protocolo complementar em tempo real**: eventos bidirecionais de mesa ao vivo trafegam via Socket.IO no namespace `/session` (`/socket.io`, `apps/server/src/modules/sessions/session.gateway.ts`) e estão documentados em `_reversa_sdd/sessoes/contracts.md`.
+    - **Fallback SPA condicional**: quando `apps/web/dist` existe na inicialização, o Express serve estáticos na raiz e devolve `index.html` para rotas que não começam com `/api`, `/uploads` ou `/socket.io` (`apps/server/src/app.ts:78-83`).
+
+servers:
+  - url: http://localhost:{port}
+    description: 🟢 Servidor local padrão (`HOST=0.0.0.0`, `PORT=3000`, `apps/server/src/config/env.ts:34-35`).
+    variables:
+      port:
+        default: '3000'
+  - url: '{publicBaseUrl}'
+    description: 🟢 URL pública/LAN configurada por `PUBLIC_BASE_URL` ou detectada via `detectLocalLanIp()` (`apps/server/src/config/env.ts:40-41`).
+    variables:
+      publicBaseUrl:
+        default: http://192.168.1.10:3000
+
+security:
+  - masterAuth: []
+
+tags:
+  - name: Infraestrutura
+    description: 🟢 Liveness check do servidor HTTP e configuração pública (`apps/server/src/app.ts:43-49`).
+  - name: Uploads
+    description: 🟢 Upload autenticado de imagens de cenário e servimento estático público (`apps/server/src/app.ts:52-60`, `scenario.routes.ts:24-35`).
+  - name: Campanhas
+    description: 🟢 Ciclo de vida de campanhas e snapshots (`apps/server/src/modules/campaigns/campaign.routes.ts:28-92`).
+  - name: Memória e Contexto
+    description: 🟢 Memória da campanha (lore/notas privadas) e contrato reservado de contexto para IA (`campaign.routes.ts:94-152`).
+  - name: Marcos Narrativos
+    description: 🟢 CRUD e reordenação de marcos narrativos de campanha (`campaign.routes.ts:154-195`).
+  - name: Personagens
+    description: 🟢 Criação, edição e exclusão de personagens da campanha com broadcast em sessão ativa (`character.routes.ts:13-46`).
+  - name: Cenários
+    description: 🟢 Gestão de cenários 2D (`tilemap` e `image_grid`) vinculados à campanha (`scenario.routes.ts:37-68`).
+  - name: Sessões Ao Vivo
+    description: 🟢 Abertura idempotente, encerramento e gestão de participantes de sessões ao vivo (`session.routes.ts:18-67`).
+
+paths:
+  /api/health:
+    get:
+      tags:
+        - Infraestrutura
+      operationId: getHealth
+      summary: Verifica integridade do servidor HTTP
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/app.ts:43-49`).
+        Rota pública registrada antes do middleware `masterAuth`. Não consulta SQLite nem disco; atua apenas como liveness check do processo HTTP e expõe `authMode` e `publicBaseUrl`.
+      security: []
+      responses:
+        '200':
+          description: 🟢 Servidor operacional.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                authMode: local
+                publicBaseUrl: http://192.168.1.10:3000
+
+  /uploads/{filename}:
+    get:
+      tags:
+        - Uploads
+      operationId: getUploadedAsset
+      summary: Serve arquivo estático enviado para o diretório de uploads
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/app.ts:52-60`).
+        Rota pública montada via `express.static(config.uploadDir)` antes de `masterAuth`.
+        Arquivos salvos por `LocalAssetStorage` seguem o padrão `<uuid>.<png|jpg|webp>`.
+        Cabeçalhos forçados em todas as respostas estáticas: `X-Content-Type-Options: nosniff` e `Cache-Control: public, max-age=86400`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/UploadFilenameParam'
+      responses:
+        '200':
+          description: 🟢 Conteúdo binário do arquivo de imagem encontrado em `UPLOAD_DIR`.
+          headers:
+            X-Content-Type-Options:
+              description: 🟢 Fixado como `nosniff` (`app.ts:56`).
+              schema:
+                type: string
+                enum:
+                  - nosniff
+            Cache-Control:
+              description: 🟢 Fixado como `public, max-age=86400` (`app.ts:57`).
+              schema:
+                type: string
+                enum:
+                  - public, max-age=86400
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: 🟢 Recurso não modificado (cache condicional via `ETag` / `Last-Modified` do `express.static`).
+        '404':
+          description: 🟢 Arquivo não encontrado em `UPLOAD_DIR` (resposta `404` padrão do Express; nunca cai no fallback SPA por `app.ts:80`).
+
+  /api/uploads/scenario-image:
+    post:
+      tags:
+        - Uploads
+        - Cenários
+      operationId: uploadScenarioImage
+      summary: Faz upload de imagem de fundo para cenário 2D
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/scenarios/scenario.routes.ts:19-35`, `apps/server/src/storage/asset-storage.ts:6-65`).
+        Rota global sob `/api` (protegida por `masterAuth`, sem vínculo com `campaignId`).
+        Valida MIME permitido (`image/png`, `image/jpeg`, `image/webp`), assinatura binária (magic bytes) e limite de `5 MB` (`5.242.880` bytes).
+        🟢 **CONFIRMADO (DT-13)** (`asset-storage.ts:20-66`, `scenario.repository.ts:156-191`): arquivos enviados mas nunca vinculados a um cenário (ou de cenários removidos) permanecem órfãos em `UPLOAD_DIR` sem rotina de limpeza.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadScenarioImageRequest'
+      responses:
+        '201':
+          description: 🟢 Imagem validada e gravada em `UPLOAD_DIR`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredAsset'
+              example:
+                url: /uploads/550e8400-e29b-41d4-a716-446655440000.png
+                mimeType: image/png
+                sizeBytes: 123456
+        '400':
+          description: 🟢 Campo `image` ausente (`VALIDATION_ERROR`) ou erro do Multer como campo inesperado (`UPLOAD_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                missingFile:
+                  summary: Campo image ausente
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Nenhum arquivo de imagem enviado no campo "image".
+                multerError:
+                  summary: Erro genérico do Multer
+                  value:
+                    error:
+                      code: UPLOAD_ERROR
+                      message: Unexpected field
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns:
+    get:
+      tags:
+        - Campanhas
+      operationId: listCampaigns
+      summary: Lista campanhas do Mestre autenticado
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:28-36`).
+        Retorna as campanhas pertencentes a `req.master.id`, filtradas por `status`, incluindo o objeto `counts`.
+        🟢 **Comportamento real de fallback**: `CampaignStatusSchema.catch('active').parse(req.query.status)` faz com que qualquer valor ausente ou inválido em `status` caia silenciosamente para `'active'` (nunca retorna `400`).
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: 🟢 Filtro de status da campanha. Valores ausentes ou inválidos fazem fallback automático para `active` via `.catch('active')` (`campaign.routes.ts:30`).
+          schema:
+            $ref: '#/components/schemas/CampaignStatus'
+            default: active
+      responses:
+        '200':
+          description: 🟢 Lista de campanhas do Mestre com contadores agregados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Campanhas
+      operationId: createCampaign
+      summary: Cria uma nova campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:38-48`, `packages/shared/src/schemas.ts:21-26`).
+        Cria a campanha para `req.master.id`, inicializa sua memória e devolve o objeto completo `CampaignDetail` (incluindo listas iniciais vazias e `activeSession: null`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCampaignRequest'
+      responses:
+        '201':
+          description: 🟢 Campanha criada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignDetailResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    get:
+      tags:
+        - Campanhas
+      operationId: getCampaignDetail
+      summary: Obtém detalhes completos de uma campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:50-57,200-228`).
+        Valida posse via `campaigns.requireOwned(campaignId, req.master.id)` e retorna `CampaignDetail` com `milestones`, `memory`, `scenarios`, `characters` e `activeSession` (`null` quando não há sessão com `status = 'active'`).
+      responses:
+        '200':
+          description: 🟢 Detalhes completos da campanha.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignDetailResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    patch:
+      tags:
+        - Campanhas
+      operationId: updateCampaign
+      summary: Atualiza metadados, status ou cenário atual da campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:59-68`, `packages/shared/src/schemas.ts:28-35`).
+        Atualiza parcialmente campos da campanha pertencente a `req.master.id` e retorna o registro base `Campaign` (sem `counts` e sem os sub-recursos de `CampaignDetail`).
+        🟢 **CONFIRMADO (ACH-07)** (`campaign.repository.ts:155-174`, `001_initial_schema.sql:25`): `currentScenarioId` não valida existência nem pertencimento do cenário à campanha antes de persistir em `campaigns.current_scenario_id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCampaignRequest'
+      responses:
+        '200':
+          description: 🟢 Campanha atualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/snapshot:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    post:
+      tags:
+        - Campanhas
+      operationId: saveCampaignSnapshot
+      summary: Persiste snapshot consolidado do estado da campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:70-92`, `campaign.repository.ts:179-199`, `packages/shared/src/schemas.ts:37-40`).
+        Aceita corpo vazio (`SaveSnapshotSchema.parse(req.body || {})`).
+        Grava em `campaigns.snapshot_json` o agregado `{ milestones, memory, characters, currentScenarioId, sessionNotes, savedAt }` e atualiza `campaigns.current_scenario_id` quando fornecido.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveSnapshotRequest'
+      responses:
+        '200':
+          description: 🟢 Snapshot gravado com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveSnapshotResponse'
+              example:
+                savedAt: '2026-12-04T22:00:00.000Z'
+                campaignId: 550e8400-e29b-41d4-a716-446655440000
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/memory:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    put:
+      tags:
+        - Memória e Contexto
+      operationId: updateCampaignMemory
+      summary: Atualiza resumo de lore e notas privadas do Mestre
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:94-104`, `packages/shared/src/schemas.ts:42-45`).
+        Executa upsert de `loreSummary` e `privateNotes` em `campaign_memory` (ambos os campos são obrigatórios no payload) e atualiza `campaigns.updated_at`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemoryRequest'
+      responses:
+        '200':
+          description: 🟢 Memória da campanha atualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignMemoryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/context:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    get:
+      tags:
+        - Memória e Contexto
+      operationId: getCampaignContext
+      summary: Exporta payload estruturado de contexto da campanha (reservado para IA)
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:106-152`, `packages/shared/src/schemas.ts:344-376`).
+        Contrato reservado para o futuro Assistente de IA (Feature 002). Retorna `CampaignContextPayload` **diretamente na raiz JSON** (sem wrapper).
+        🔴 **LACUNA**: `memory.privateNotes` é incluído integralmente neste payload; política de filtragem/consentimento antes de envio para provedores de IA externos ainda não está definida.
+      responses:
+        '200':
+          description: 🟢 Contexto estruturado da campanha.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignContextPayload'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/milestones:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    post:
+      tags:
+        - Marcos Narrativos
+      operationId: createMilestone
+      summary: Adiciona um marco narrativo à campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:154-163`, `campaign.repository.ts:246-263`, `packages/shared/src/schemas.ts:47-50`).
+        Insere o marco ao final da ordenação atual (`MAX(order_index) + 1`, ou `0` se for o primeiro) com `isCompleted: false` e `completedAt: null`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMilestoneRequest'
+      responses:
+        '201':
+          description: 🟢 Marco narrativo criado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MilestoneResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/milestones/reorder:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    put:
+      tags:
+        - Marcos Narrativos
+      operationId: reorderMilestones
+      summary: Reordena os marcos narrativos de uma campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:165-174`, `campaign.repository.ts:306-335`, `packages/shared/src/schemas.ts:58-60`).
+        Atualiza `order_index` de forma transacional (`BEGIN`/`COMMIT`).
+        - Rejeita com `400 VALIDATION_ERROR` se `orderedIds` for vazio ou contiver qualquer ID que não pertença à campanha.
+        - Eventuais marcos existentes na campanha omitidos de `orderedIds` são preservados e anexados ao final mantendo sua ordem relativa (`campaign.repository.ts:320-326`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderMilestonesRequest'
+      responses:
+        '200':
+          description: 🟢 Lista completa de marcos reordenada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MilestonesListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/milestones/{milestoneId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+      - $ref: '#/components/parameters/MilestoneIdParam'
+
+    patch:
+      tags:
+        - Marcos Narrativos
+      operationId: updateMilestone
+      summary: Atualiza título, descrição ou conclusão de um marco narrativo
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:176-185`, `campaign.repository.ts:265-304`, `packages/shared/src/schemas.ts:52-56`).
+        Quando `isCompleted` muda para `true`, define `completedAt` com o timestamp ISO-8601 atual; quando muda para `false`, redefine `completedAt` para `null`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMilestoneRequest'
+      responses:
+        '200':
+          description: 🟢 Marco narrativo atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MilestoneResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Marcos Narrativos
+      operationId: deleteMilestone
+      summary: Remove um marco narrativo da campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/campaigns/campaign.routes.ts:187-195`, `campaign.repository.ts:337-346`).
+        Exclui fisicamente o marco e retorna `{ "deletedId": "<milestoneId>" }` na raiz.
+      responses:
+        '200':
+          description: 🟢 Marco narrativo removido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResourceResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/characters:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    post:
+      tags:
+        - Personagens
+      operationId: createCharacter
+      summary: Cria um personagem na campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/characters/character.routes.ts:13-23`, `packages/shared/src/schemas.ts:108-132`).
+        Valida posse da campanha, persiste o personagem, atualiza `campaigns.updated_at` e dispara `onCharacterChanged(campaignId)` para sincronizar via Socket.IO (`session:state` e `session:master_state`) caso exista sessão ativa.
+        - 🟢 **CONFIRMADO (IR-17)** (`packages/shared/src/schemas.ts:108-115`): não valida invariante `attributes.hp <= attributes.maxHp`.
+        - 🟢 **CONFIRMADO (ACH-08)** (`packages/shared/src/schemas.ts:130-131`, `character.repository.ts:91-92`): `posX` e `posY` não são validados contra as dimensões do grid do cenário ativo nem contra colisão (padrão `(1, 1)`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCharacterRequest'
+      responses:
+        '201':
+          description: 🟢 Personagem criado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CharacterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+      - $ref: '#/components/parameters/CharacterIdParam'
+
+    patch:
+      tags:
+        - Personagens
+      operationId: updateCharacter
+      summary: Atualiza dados de um personagem da campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/characters/character.routes.ts:25-35`, `packages/shared/src/schemas.ts:134`).
+        Dispara `onCharacterChanged(campaignId)` para atualizar eventual sessão ativa via Socket.IO.
+
+        ⚠️ **BUG CONFIRMADO NO LEGADO (`ACH-06` / `IR-18`)** 🟢:
+        Como `UpdateCharacterSchema = CreateCharacterSchema.partial()`, o `.partial()` do Zod (`^3.24.2`) é raso: campos top-level omitidos (`archetype`, `spriteId`, `notes`, `posX`, `posY`) retornam `undefined` e são preservados no banco, **porém** enviar `attributes` parcialmente (ex.: `{ attributes: { hp: 5 } }`) faz `CharacterAttributesSchema` preencher os subcampos omitidos com `.default(...)` (`maxHp: 20`, `strength: 10`, etc.), sobrescrevendo os demais atributos persistidos. Clientes devem enviar `attributes` completo até a correção do sub-schema.
+
+        - 🟢 **CONFIRMADO (IR-17 / ACH-08)** (`packages/shared/src/schemas.ts:108-134`, `character.repository.ts:100-144`): `hp <= maxHp` e limites de `posX`/`posY` não são validados.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCharacterRequest'
+      responses:
+        '200':
+          description: 🟢 Personagem atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CharacterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Personagens
+      operationId: deleteCharacter
+      summary: Remove um personagem da campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/characters/character.routes.ts:37-46`, `001_initial_schema.sql:90`).
+        - Remove o registro de `characters` e aciona `ON DELETE CASCADE` em `session_participants` (`IR-15`), invalidando eventual `playerToken` vinculado.
+        - Atualiza `campaigns.updated_at` e dispara `onCharacterChanged(campaignId)`.
+        - 🔴 **LACUNA**: não limpa `live_sessions.active_player_id` caso o participante removido em cascata estivesse com o turno ativo.
+      responses:
+        '200':
+          description: 🟢 Personagem removido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResourceResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/scenarios:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    post:
+      tags:
+        - Cenários
+      operationId: createScenario
+      summary: Cria um cenário 2D na campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/scenarios/scenario.routes.ts:37-47`, `scenario.repository.ts:66-128`, `packages/shared/src/schemas.ts:90-104`).
+        - Quando `mode === 'image_grid'`, exige `backgroundImageUrl` não vazio (caso contrário retorna `400 VALIDATION_ERROR`).
+        - Se `spawnPoints` for vazio, persiste `[{ x: 1, y: 1, label: 'Entrada' }]`.
+        - Se `layers.ground.length !== gridHeight`, regenera a matriz `ground` preenchida com zeros (apenas altura é checada; largura por linha não é validada).
+        - Promove automaticamente o primeiro cenário criado como `campaigns.current_scenario_id` (`COALESCE(current_scenario_id, newId)`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateScenarioRequest'
+      responses:
+        '201':
+          description: 🟢 Cenário 2D criado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/scenarios/{scenarioId}:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+      - $ref: '#/components/parameters/ScenarioIdParam'
+
+    patch:
+      tags:
+        - Cenários
+      operationId: updateScenario
+      summary: Atualiza um cenário 2D da campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/scenarios/scenario.routes.ts:49-58`, `scenario.repository.ts:130-178`, `packages/shared/src/schemas.ts:106`).
+
+        ⚠️ **BUG CONFIRMADO NO LEGADO (`ACH-06` / `IR-18`)** 🟢:
+        Como `UpdateScenarioSchema = CreateScenarioSchema.partial()`, o `.partial()` do Zod (`^3.24.2`) é raso: campos top-level omitidos (`gridWidth`, `gridHeight`, `tilesetTheme`, `backgroundImageUrl`, `spawnPoints`) retornam `undefined` e são preservados pelo repositório, **porém** enviar o objeto aninhado `layers` parcialmente faz `ScenarioLayersSchema` preencher subcampos omitidos com defaults (`ground: []`, `obstacles: []`, `dynamicElements: []`, `atmosphere: 'default'`), sobrescrevendo as camadas persistidas no banco.
+
+        - 🟢 **Comportamento real (`ACH-09`)**: `layers.ground` não é revalidado nem redimensionado quando `gridWidth`/`gridHeight` mudam, e a rota **não** dispara broadcast Socket.IO para sessões ativas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateScenarioRequest'
+      responses:
+        '200':
+          description: 🟢 Cenário 2D atualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Cenários
+      operationId: deleteScenario
+      summary: Remove um cenário 2D da campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/scenarios/scenario.routes.ts:60-68`, `scenario.repository.ts:180-191`).
+        - Remove o registro em `scenarios_2d` e, se `campaigns.current_scenario_id === scenarioId`, redefine para `NULL`.
+        - 🟢 **Comportamento real (`ACH-09`)**: **não** limpa `live_sessions.active_scenario_id` (referência órfã possível em sessões) e **não** apaga o arquivo físico em `UPLOAD_DIR`.
+      responses:
+        '200':
+          description: 🟢 Cenário 2D removido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteResourceResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/campaigns/{campaignId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/CampaignIdParam'
+
+    post:
+      tags:
+        - Sessões Ao Vivo
+      operationId: startOrResumeSession
+      summary: Inicia ou retoma a sessão ao vivo ativa da campanha
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/sessions/session.routes.ts:18-27`, `session-engine.ts:188-221`).
+        Operação **idempotente** que ignora qualquer corpo enviado:
+        - Se já existir sessão com `status = 'active'` para a campanha, valida posse (`requireOwned`) e retorna a sessão existente com HTTP **`200 OK`**.
+        - Caso contrário, cria nova sessão em `controlMode = 'LOCKED_NARRATION'` com `roomCode` de 6 caracteres únicos (até 20 tentativas), registra evento `MODE_CHANGED` (`reason: 'SESSION_STARTED'`) e responde HTTP **`201 Created`**.
+      responses:
+        '200':
+          description: 🟢 Já existia sessão ativa para a campanha (retorno idempotente).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveSessionResponse'
+        '201':
+          description: 🟢 Nova sessão ao vivo criada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveSessionResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          description: 🟢 Falha interna (`INTERNAL_ERROR`, ACH-14) ou esgotamento após 20 tentativas de gerar `roomCode` único (`ROOM_CODE_EXHAUSTED`, `session-engine.ts:103`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                roomCodeExhausted:
+                  summary: Colisão de roomCode esgotada
+                  value:
+                    error:
+                      code: ROOM_CODE_EXHAUSTED
+                      message: Não foi possível gerar código único para a sala.
+                internalError:
+                  summary: Erro interno genérico
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Erro interno inesperado.
+
+  /api/sessions/{sessionId}/close:
+    parameters:
+      - $ref: '#/components/parameters/SessionIdParam'
+
+    post:
+      tags:
+        - Sessões Ao Vivo
+      operationId: closeSession
+      summary: Salva snapshot e encerra uma sessão ao vivo
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/sessions/session.routes.ts:29-38`, `session-engine.ts:630-656`, `session.gateway.ts:49-61`).
+        Valida existência da sessão e posse da campanha (`campaigns.requireOwned`), salva snapshot consolidado em `campaigns.snapshot_json`, força `status = 'closed'` e `control_mode = 'LOCKED_NARRATION'` (idempotente se já estiver `closed`, sem duplicar o evento `SESSION_CLOSED`), cancela timer de desconexão do Mestre e emite evento WS `session:closed` para `:public` e `:master`.
+        Retorna o objeto de encerramento **diretamente na raiz JSON**.
+      responses:
+        '200':
+          description: 🟢 Sessão encerrada e snapshot salvo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CloseSessionResponse'
+              example:
+                sessionId: 550e8400-e29b-41d4-a716-446655440000
+                status: closed
+                savedAt: '2026-12-04T22:10:00.000Z'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/sessions/{sessionId}/participants:
+    parameters:
+      - $ref: '#/components/parameters/SessionIdParam'
+
+    post:
+      tags:
+        - Sessões Ao Vivo
+      operationId: addSessionParticipant
+      summary: Vincula ou reconecta um jogador a um personagem na sessão ao vivo
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/sessions/session.routes.ts:7-10,40-53`, `session-engine.ts:236-282`).
+        - Valida `status === 'active'` (`409 SESSION_CLOSED`) e lotação `< 8` jogadores (`409 ROOM_FULL`) **antes** de verificar reentrada do mesmo `characterId` (`IR-09`).
+        - Se `characterId` já estiver vinculado à sessão, atualiza `playerName` e `connection_status = 'online'` e retorna o mesmo `playerToken` de 48 caracteres hexadecimais (`IR-01`).
+        - Caso seja novo vínculo, gera `playerToken` (192 bits / 48 hex), concede `canMove`/`canRollDice` apenas se `control_mode === 'FREE_EXPLORATION'` e dispara `broadcastState(sessionId)`.
+
+        🔴 **LACUNA DE SEGURANÇA E ARQUITETURA (`ACH-03`)**:
+        Esta rota está montada atrás do middleware `masterAuth` (`apps/server/src/app.ts:75`), o que impediria a entrada de jogadores em `AUTH_MODE=credentials` (não existe endpoint público de entrada por `roomCode`). Além disso, `joinParticipant` **não** verifica `campaigns.owner_id` contra `req.master.id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddParticipantRequest'
+      responses:
+        '201':
+          description: 🟢 Participante vinculado ou reconectado à sessão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParticipantJoinResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/sessions/{sessionId}/participants/{participantId}/release:
+    parameters:
+      - $ref: '#/components/parameters/SessionIdParam'
+      - $ref: '#/components/parameters/ParticipantIdParam'
+
+    post:
+      tags:
+        - Sessões Ao Vivo
+      operationId: releaseSessionParticipant
+      summary: Libera/remove um participante da sessão ao vivo
+      description: |
+        🟢 **CONFIRMADO** (`apps/server/src/modules/sessions/session.routes.ts:55-67`, `session-engine.ts:297-309`).
+        Remove fisicamente o registro em `session_participants` (invalidando o `playerToken`), limpa `live_sessions.active_player_id` caso corresponda ao participante liberado (mantendo `control_mode` intacto) e dispara `broadcastState(sessionId)`.
+        🟢 **CONFIRMADO** (`session.routes.ts:55-67`, `session-engine.ts:297-309`): não valida posse da campanha (`campaigns.owner_id`) contra `req.master.id`, apenas existência da sessão e do participante.
+      responses:
+        '200':
+          description: 🟢 Participante liberado da sessão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseParticipantResponse'
+              example:
+                participantId: 550e8400-e29b-41d4-a716-446655440000
+                released: true
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    masterAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: OpaqueToken
+      description: |
+        Middleware `createMasterIdentityMiddleware(config.authMode)` (`apps/server/src/middleware/master-identity.ts:18-39`), aplicado a todas as rotas sob `/api` exceto `GET /api/health`.
+
+        - 🟢 **`AUTH_MODE=local` (padrão)**: nenhum cabeçalho `Authorization` é exigido. O servidor injeta automaticamente `req.master = { id: 'local-master-1', name: 'Mestre Local', role: 'master' }`.
+          - ⚠️ **ACH-13** 🟢 (`apps/server/src/config/env.ts:36`): qualquer valor diferente de `'credentials'` em `AUTH_MODE` cai silenciosamente para `'local'` (falha aberta).
+        - 🟢/🔴 **`AUTH_MODE=credentials`**: exige cabeçalho `Authorization: Bearer <token>`, porém **o provedor de sessão ainda não foi implementado** — requisições sem Bearer recebem `401 UNAUTHORIZED` (`"Autenticação do Mestre necessária."`) e requisições com Bearer também recebem `401 UNAUTHORIZED` (`"Modo credentials configurado sem provedor de sessão ativo."`).
+
+  parameters:
+    CampaignIdParam:
+      name: campaignId
+      in: path
+      required: true
+      description: 🟢 Identificador UUID da campanha.
+      schema:
+        type: string
+        minLength: 1
+    MilestoneIdParam:
+      name: milestoneId
+      in: path
+      required: true
+      description: 🟢 Identificador UUID do marco narrativo.
+      schema:
+        type: string
+        minLength: 1
+    CharacterIdParam:
+      name: characterId
+      in: path
+      required: true
+      description: 🟢 Identificador UUID do personagem.
+      schema:
+        type: string
+        minLength: 1
+    ScenarioIdParam:
+      name: scenarioId
+      in: path
+      required: true
+      description: 🟢 Identificador UUID do cenário 2D.
+      schema:
+        type: string
+        minLength: 1
+    SessionIdParam:
+      name: sessionId
+      in: path
+      required: true
+      description: 🟢 Identificador UUID da sessão ao vivo.
+      schema:
+        type: string
+        minLength: 1
+    ParticipantIdParam:
+      name: participantId
+      in: path
+      required: true
+      description: 🟢 Identificador UUID do participante da sessão.
+      schema:
+        type: string
+        minLength: 1
+    UploadFilenameParam:
+      name: filename
+      in: path
+      required: true
+      description: 🟢 Nome do arquivo gravado em `UPLOAD_DIR` (ex. `<uuid>.png`, `<uuid>.jpg` ou `<uuid>.webp`).
+      schema:
+        type: string
+        minLength: 1
+
+  responses:
+    BadRequestError:
+      description: 🟢 Erro de validação de payload (`ZodError` ou regra de negócio com status `400`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: O título deve ter pelo menos 3 caracteres.
+              details:
+                - field: title
+                  message: O título deve ter pelo menos 3 caracteres.
+
+    UnauthorizedError:
+      description: 🟢/🔴 Não autorizado (`AUTH_MODE=credentials` sem header Bearer ou sem provedor de sessão ativo, `master-identity.ts:31-38`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missingHeader:
+              summary: Sem cabeçalho Authorization Bearer
+              value:
+                error:
+                  code: UNAUTHORIZED
+                  message: Autenticação do Mestre necessária.
+            providerNotConfigured:
+              summary: Com Bearer mas sem provedor ativo
+              value:
+                error:
+                  code: UNAUTHORIZED
+                  message: Modo credentials configurado sem provedor de sessão ativo.
+
+    NotFoundError:
+      description: 🟢 Recurso inexistente ou campanha pertencente a outro Mestre (`404 NOT_FOUND`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: NOT_FOUND
+              message: Campanha não encontrada.
+
+    ConflictError:
+      description: 🟢 Conflito de estado na sessão ao vivo (`SESSION_CLOSED` ou `ROOM_FULL`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            sessionClosed:
+              summary: Sessão encerrada
+              value:
+                error:
+                  code: SESSION_CLOSED
+                  message: Sessão já encerrada.
+            roomFull:
+              summary: Sala atingiu limite de 8 jogadores
+              value:
+                error:
+                  code: ROOM_FULL
+                  message: Sala cheia (máximo de 8 jogadores).
+
+    PayloadTooLargeError:
+      description: 🟢 Arquivo enviado excede o limite de `5 MB` (`5.242.880` bytes, `errors.ts:44-52` e `asset-storage.ts:52-54`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: PAYLOAD_TOO_LARGE
+              message: A imagem excede o limite máximo de 5 MB.
+
+    UnsupportedMediaTypeError:
+      description: 🟢 MIME não suportado ou assinatura binária (magic bytes) incompatível com PNG/JPEG/WEBP (`asset-storage.ts:45-51`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: UNSUPPORTED_MEDIA_TYPE
+              message: Formato de imagem não suportado. Envie um arquivo PNG, JPG ou WEBP válido.
+
+    InternalServerError:
+      description: |
+        🟢 Erro interno não tratado (`apps/server/src/utils/errors.ts:62-68`).
+        🔴 **ACH-14**: quando a exceção é instância de `Error`, `errorHandler` expõe diretamente `err.message` em `error.message` sem sanitização.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Erro interno inesperado.
+
+  schemas:
+    # ============================================================
+    # Envelopes de Erro e Infraestrutura
+    # ============================================================
+    ErrorDetail:
+      type: object
+      description: 🟢 Detalhe de campo inválido emitido em `ZodError` ou `HttpError` (`apps/server/src/utils/errors.ts:10,34-37`).
+      properties:
+        field:
+          type: string
+          description: Caminho do campo separado por ponto (ex. `attributes.hp`).
+        message:
+          type: string
+      required:
+        - message
+
+    ErrorPayload:
+      type: object
+      description: 🟢 Corpo interno do erro padronizado pelo `errorHandler` (`apps/server/src/utils/errors.ts:17-69`).
+      properties:
+        code:
+          type: string
+          description: Código de erro em UPPER_SNAKE_CASE (ex. `VALIDATION_ERROR`, `NOT_FOUND`, `UNAUTHORIZED`, `SESSION_CLOSED`, `ROOM_FULL`, `ROOM_CODE_EXHAUSTED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `UPLOAD_ERROR`, `INTERNAL_ERROR`).
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+      required:
+        - code
+        - message
+
+    ErrorResponse:
+      type: object
+      description: 🟢 Envelope padrão de resposta de erro HTTP.
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorPayload'
+      required:
+        - error
+
+    AuthMode:
+      type: string
+      enum:
+        - local
+        - credentials
+      description: 🟢 Modo de autenticação ativo no servidor (`apps/server/src/config/env.ts:36`).
+
+    HealthResponse:
+      type: object
+      description: 🟢 Resposta do endpoint `GET /api/health` (`apps/server/src/app.ts:44-48`).
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+        authMode:
+          $ref: '#/components/schemas/AuthMode'
+        publicBaseUrl:
+          type: string
+          format: uri
+          description: URL base sem barra final configurada via `PUBLIC_BASE_URL` ou detectada na LAN.
+      required:
+        - status
+        - authMode
+        - publicBaseUrl
+
+    DeleteResourceResponse:
+      type: object
+      description: 🟢 Resposta padrão de exclusão de marco, personagem ou cenário.
+      properties:
+        deletedId:
+          type: string
+          format: uuid
+      required:
+        - deletedId
+
+    # ============================================================
+    # Enums de Domínio (packages/shared/src/schemas.ts:3-10)
+    # ============================================================
+    CampaignStatus:
+      type: string
+      enum:
+        - active
+        - archived
+      description: 🟢 `CampaignStatusSchema` (`packages/shared/src/schemas.ts:3`).
+
+    ScenarioMode:
+      type: string
+      enum:
+        - tilemap
+        - image_grid
+      description: 🟢 `ScenarioModeSchema` (`packages/shared/src/schemas.ts:4`).
+
+    TilesetTheme:
+      type: string
+      enum:
+        - tavern
+        - forest
+        - dungeon
+        - custom
+      description: 🟢 `TilesetThemeSchema` (`packages/shared/src/schemas.ts:5`).
+
+    Atmosphere:
+      type: string
+      enum:
+        - default
+        - night
+        - fog
+        - tension
+      description: 🟢 `AtmosphereSchema` (`packages/shared/src/schemas.ts:6`).
+
+    ControlMode:
+      type: string
+      enum:
+        - LOCKED_NARRATION
+        - PLAYER_TURN
+        - FREE_EXPLORATION
+      description: 🟢 `ControlModeSchema` (`packages/shared/src/schemas.ts:7`).
+
+    SessionStatus:
+      type: string
+      enum:
+        - active
+        - paused
+        - closed
+      description: 🟢 Status persistido em `live_sessions.status` (`session-engine.ts:36,72`, `schemas.ts:298,340`).
+
+    # ============================================================
+    # Campanhas, Memória, Contexto e Marcos Narrativos
+    # ============================================================
+    CampaignCounts:
+      type: object
+      description: 🟢 Contadores agregados retornados em `GET /api/campaigns` (`packages/shared/src/schemas.ts:207-212`).
+      properties:
+        milestones:
+          type: integer
+          minimum: 0
+        completedMilestones:
+          type: integer
+          minimum: 0
+        scenarios:
+          type: integer
+          minimum: 0
+        characters:
+          type: integer
+          minimum: 0
+      required:
+        - milestones
+        - completedMilestones
+        - scenarios
+        - characters
+
+    Campaign:
+      type: object
+      description: 🟢 Modelo base `Campaign` (`packages/shared/src/schemas.ts:196-213`). `counts` é preenchido em `GET /api/campaigns` e omitido em `PATCH /api/campaigns/{campaignId}`.
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+        title:
+          type: string
+        theme:
+          type: string
+        summary:
+          type: string
+        basicRules:
+          type: string
+        status:
+          $ref: '#/components/schemas/CampaignStatus'
+        currentScenarioId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        counts:
+          $ref: '#/components/schemas/CampaignCounts'
+      required:
+        - id
+        - ownerId
+        - title
+        - theme
+        - summary
+        - basicRules
+        - status
+        - currentScenarioId
+        - createdAt
+        - updatedAt
+
+    StoryMilestone:
+      type: object
+      description: 🟢 Modelo `StoryMilestone` (`packages/shared/src/schemas.ts:215-223`).
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaignId:
+          type: string
+          format: uuid
+        orderIndex:
+          type: integer
+          minimum: 0
+        title:
+          type: string
+        description:
+          type: string
+        isCompleted:
+          type: boolean
+        completedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - id
+        - campaignId
+        - orderIndex
+        - title
+        - description
+        - isCompleted
+        - completedAt
+
+    CampaignMemory:
+      type: object
+      description: 🟢 Modelo `CampaignMemory` (`packages/shared/src/schemas.ts:225-230`).
+      properties:
+        campaignId:
+          type: string
+          format: uuid
+        loreSummary:
+          type: string
+        privateNotes:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - campaignId
+        - loreSummary
+        - privateNotes
+        - updatedAt
+
+    ActiveSessionRef:
+      type: object
+      description: 🟢 Resumo embutido de sessão ativa em `CampaignDetail.activeSession` (`campaign.routes.ts:218-226`, `schemas.ts:335-341`).
+      properties:
+        id:
+          type: string
+          format: uuid
+        roomCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+        inviteUrl:
+          type: string
+          format: uri
+        controlMode:
+          $ref: '#/components/schemas/ControlMode'
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+      required:
+        - id
+        - roomCode
+        - inviteUrl
+        - controlMode
+        - status
+
+    CampaignDetail:
+      allOf:
+        - $ref: '#/components/schemas/Campaign'
+        - type: object
+          description: 🟢 Modelo `CampaignDetail` (`packages/shared/src/schemas.ts:330-342`).
+          properties:
+            milestones:
+              type: array
+              items:
+                $ref: '#/components/schemas/StoryMilestone'
+            memory:
+              $ref: '#/components/schemas/CampaignMemory'
+            scenarios:
+              type: array
+              items:
+                $ref: '#/components/schemas/Scenario2D'
+            characters:
+              type: array
+              items:
+                $ref: '#/components/schemas/Character'
+            activeSession:
+              oneOf:
+                - $ref: '#/components/schemas/ActiveSessionRef'
+                - type: 'null'
+          required:
+            - milestones
+            - memory
+            - scenarios
+            - characters
+            - activeSession
+
+    CreateCampaignRequest:
+      type: object
+      description: 🟢 `CreateCampaignSchema` (`packages/shared/src/schemas.ts:21-26`). Todos os textos passam por `.trim()`.
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 100
+        theme:
+          type: string
+          minLength: 2
+          maxLength: 60
+        summary:
+          type: string
+          maxLength: 2000
+          default: ''
+        basicRules:
+          type: string
+          maxLength: 4000
+          default: ''
+      required:
+        - title
+        - theme
+
+    UpdateCampaignRequest:
+      type: object
+      description: 🟢 `UpdateCampaignSchema` (`packages/shared/src/schemas.ts:28-35`). Todos os campos são opcionais.
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 100
+        theme:
+          type: string
+          minLength: 2
+          maxLength: 60
+        summary:
+          type: string
+          maxLength: 2000
+        basicRules:
+          type: string
+          maxLength: 4000
+        status:
+          $ref: '#/components/schemas/CampaignStatus'
+        currentScenarioId:
+          type:
+            - string
+            - 'null'
+          description: '🟢 **ACH-07** (`campaign.repository.ts:155-174`): não valida existência nem vínculo do cenário com a campanha.'
+
+    SaveSnapshotRequest:
+      type: object
+      description: 🟢 `SaveSnapshotSchema` (`packages/shared/src/schemas.ts:37-40`). Corpo vazio é aceito.
+      properties:
+        currentScenarioId:
+          type:
+            - string
+            - 'null'
+        sessionNotes:
+          type: string
+          maxLength: 4000
+
+    SaveSnapshotResponse:
+      type: object
+      description: 🟢 Retorno de `POST /api/campaigns/{campaignId}/snapshot` (`campaign.repository.ts:184,198`).
+      properties:
+        savedAt:
+          type: string
+          format: date-time
+        campaignId:
+          type: string
+          format: uuid
+      required:
+        - savedAt
+        - campaignId
+
+    UpdateMemoryRequest:
+      type: object
+      description: 🟢 `UpdateMemorySchema` (`packages/shared/src/schemas.ts:42-45`). Ambos os campos são obrigatórios.
+      properties:
+        loreSummary:
+          type: string
+          maxLength: 20000
+        privateNotes:
+          type: string
+          maxLength: 20000
+      required:
+        - loreSummary
+        - privateNotes
+
+    CampaignContextPayload:
+      type: object
+      description: 🟢 `CampaignContextPayload` (`packages/shared/src/schemas.ts:344-376`, `campaign.routes.ts:114-148`). Contrato reservado para IA (Feature 002).
+      properties:
+        campaign:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            theme:
+              type: string
+            summary:
+              type: string
+            basicRules:
+              type: string
+          required:
+            - id
+            - title
+            - theme
+            - summary
+            - basicRules
+        memory:
+          type: object
+          properties:
+            loreSummary:
+              type: string
+            privateNotes:
+              type: string
+              description: '🔴 **LACUNA**: notas privadas do Mestre são incluídas sem filtro de privacidade para IA externa.'
+          required:
+            - loreSummary
+            - privateNotes
+        milestones:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              orderIndex:
+                type: integer
+                minimum: 0
+              title:
+                type: string
+              description:
+                type: string
+              isCompleted:
+                type: boolean
+            required:
+              - id
+              - orderIndex
+              - title
+              - description
+              - isCompleted
+        characters:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              archetype:
+                type: string
+              attributes:
+                $ref: '#/components/schemas/CharacterAttributes'
+              notes:
+                type: string
+            required:
+              - id
+              - name
+              - archetype
+              - attributes
+              - notes
+        scenarios:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              mode:
+                $ref: '#/components/schemas/ScenarioMode'
+              tilesetTheme:
+                $ref: '#/components/schemas/TilesetTheme'
+            required:
+              - id
+              - name
+              - mode
+              - tilesetTheme
+      required:
+        - campaign
+        - memory
+        - milestones
+        - characters
+        - scenarios
+
+    CreateMilestoneRequest:
+      type: object
+      description: 🟢 `CreateMilestoneSchema` (`packages/shared/src/schemas.ts:47-50`).
+      properties:
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 1000
+          default: ''
+      required:
+        - title
+
+    UpdateMilestoneRequest:
+      type: object
+      description: 🟢 `UpdateMilestoneSchema` (`packages/shared/src/schemas.ts:52-56`).
+      properties:
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 1000
+        isCompleted:
+          type: boolean
+
+    ReorderMilestonesRequest:
+      type: object
+      description: 🟢 `ReorderMilestonesSchema` (`packages/shared/src/schemas.ts:58-60`).
+      properties:
+        orderedIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            minLength: 1
+      required:
+        - orderedIds
+
+    CampaignListResponse:
+      type: object
+      properties:
+        campaigns:
+          type: array
+          items:
+            $ref: '#/components/schemas/Campaign'
+      required:
+        - campaigns
+
+    CampaignResponse:
+      type: object
+      properties:
+        campaign:
+          $ref: '#/components/schemas/Campaign'
+      required:
+        - campaign
+
+    CampaignDetailResponse:
+      type: object
+      properties:
+        campaign:
+          $ref: '#/components/schemas/CampaignDetail'
+      required:
+        - campaign
+
+    CampaignMemoryResponse:
+      type: object
+      properties:
+        memory:
+          $ref: '#/components/schemas/CampaignMemory'
+      required:
+        - memory
+
+    MilestoneResponse:
+      type: object
+      properties:
+        milestone:
+          $ref: '#/components/schemas/StoryMilestone'
+      required:
+        - milestone
+
+    MilestonesListResponse:
+      type: object
+      properties:
+        milestones:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoryMilestone'
+      required:
+        - milestones
+
+    # ============================================================
+    # Personagens
+    # ============================================================
+    CharacterAttributes:
+      type: object
+      description: '🟢 `CharacterAttributes` em respostas (`packages/shared/src/schemas.ts:108-115,192`). 🟢 **IR-17**: `hp <= maxHp` não é validado.'
+      properties:
+        hp:
+          type: integer
+          minimum: 0
+          maximum: 999
+          default: 20
+        maxHp:
+          type: integer
+          minimum: 1
+          maximum: 999
+          default: 20
+        strength:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 10
+        agility:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 10
+        intelligence:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 10
+        charisma:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 10
+      required:
+        - hp
+        - maxHp
+        - strength
+        - agility
+        - intelligence
+        - charisma
+
+    CharacterAttributesInput:
+      type: object
+      description: '🟢 `CharacterAttributesSchema` em entrada (`packages/shared/src/schemas.ts:108-115`). Todos os campos possuem `.default(...)` no Zod e são opcionais no payload de entrada. 🟢 **IR-17**: `hp <= maxHp` não é validado.'
+      properties:
+        hp:
+          type: integer
+          minimum: 0
+          maximum: 999
+          default: 20
+        maxHp:
+          type: integer
+          minimum: 1
+          maximum: 999
+          default: 20
+        strength:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 10
+        agility:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 10
+        intelligence:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 10
+        charisma:
+          type: integer
+          minimum: 1
+          maximum: 30
+          default: 10
+
+    Character:
+      type: object
+      description: 🟢 Modelo `Character` (`packages/shared/src/schemas.ts:247-258`).
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaignId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 50
+        archetype:
+          type: string
+          minLength: 2
+          maxLength: 50
+        spriteId:
+          type: string
+          minLength: 1
+        attributes:
+          $ref: '#/components/schemas/CharacterAttributesInput'
+        notes:
+          type: string
+          maxLength: 1000
+        posX:
+          type: integer
+          minimum: 0
+        posY:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - campaignId
+        - name
+        - archetype
+        - spriteId
+        - attributes
+        - notes
+        - posX
+        - posY
+        - updatedAt
+
+    CreateCharacterRequest:
+      type: object
+      description: 🟢 `CreateCharacterSchema` (`packages/shared/src/schemas.ts:117-132`).
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 50
+        archetype:
+          type: string
+          minLength: 2
+          maxLength: 50
+          default: Aventureiro
+        spriteId:
+          type: string
+          minLength: 1
+          default: hero-knight
+        attributes:
+          $ref: '#/components/schemas/CharacterAttributesInput'
+        notes:
+          type: string
+          maxLength: 1000
+          default: ''
+        posX:
+          type: integer
+          minimum: 0
+          default: 1
+        posY:
+          type: integer
+          minimum: 0
+          default: 1
+      required:
+        - name
+
+    UpdateCharacterRequest:
+      type: object
+      description: |
+        🟢 `UpdateCharacterSchema = CreateCharacterSchema.partial()` (`packages/shared/src/schemas.ts:134`).
+        ⚠️ **ACH-06 / IR-18**: campos top-level omitidos são preservados (`undefined`), mas se `attributes` for enviado parcialmente, `CharacterAttributesSchema` preenche subcampos omitidos com `.default(...)` e sobrescreve os atributos no banco.
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 50
+        archetype:
+          type: string
+          minLength: 2
+          maxLength: 50
+        spriteId:
+          type: string
+          minLength: 1
+        attributes:
+          $ref: '#/components/schemas/CharacterAttributesInput'
+        notes:
+          type: string
+          maxLength: 1000
+        posX:
+          type: integer
+          minimum: 0
+        posY:
+          type: integer
+          minimum: 0
+
+    CharacterResponse:
+      type: object
+      properties:
+        character:
+          $ref: '#/components/schemas/Character'
+      required:
+        - character
+
+    # ============================================================
+    # Cenários 2D e Upload de Imagens
+    # ============================================================
+    UploadScenarioImageRequest:
+      type: object
+      description: 🟢 Payload `multipart/form-data` para `POST /api/uploads/scenario-image` (`scenario.routes.ts:24-28`).
+      properties:
+        image:
+          type: string
+          format: binary
+          description: Arquivo PNG (`image/png`), JPEG (`image/jpeg`) ou WEBP (`image/webp`) com magic bytes válidos e tamanho máximo de 5 MB.
+      required:
+        - image
+
+    StoredAsset:
+      type: object
+      description: 🟢 Modelo `StoredAsset` (`apps/server/src/storage/asset-storage.ts:14-18,60-64`).
+      properties:
+        url:
+          type: string
+          description: Caminho público relativo servido em `GET /uploads/{filename}` (ex. `/uploads/<uuid>.png`).
+        mimeType:
+          type: string
+          enum:
+            - image/png
+            - image/jpeg
+            - image/webp
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+      required:
+        - url
+        - mimeType
+        - sizeBytes
+
+    GridObstacle:
+      type: object
+      description: 🟢 `GridObstacleSchema` (`packages/shared/src/schemas.ts:62-66`).
+      properties:
+        x:
+          type: integer
+          minimum: 0
+        y:
+          type: integer
+          minimum: 0
+        type:
+          type: string
+          minLength: 1
+          default: wall
+      required:
+        - x
+        - y
+
+    DynamicElement:
+      type: object
+      description: 🟢 `DynamicElementSchema` (`packages/shared/src/schemas.ts:68-75`).
+      properties:
+        id:
+          type: string
+          minLength: 1
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+        x:
+          type: integer
+          minimum: 0
+        y:
+          type: integer
+          minimum: 0
+        visible:
+          type: boolean
+          default: false
+        icon:
+          type: string
+          default: clue
+      required:
+        - id
+        - label
+        - x
+        - y
+
+    SpawnPoint:
+      type: object
+      description: 🟢 `SpawnPointSchema` (`packages/shared/src/schemas.ts:77-81`).
+      properties:
+        x:
+          type: integer
+          minimum: 0
+        y:
+          type: integer
+          minimum: 0
+        label:
+          type: string
+          maxLength: 60
+          default: Entrada
+      required:
+        - x
+        - y
+
+    ScenarioLayers:
+      type: object
+      description: 🟢 `ScenarioLayers` em respostas (`packages/shared/src/schemas.ts:83-88,190`).
+      properties:
+        ground:
+          type: array
+          description: Matriz 2D de índices de tile (`int >= 0`). Na criação, se `ground.length !== gridHeight`, é regenerada com zeros (`scenario.repository.ts:85-88`).
+          items:
+            type: array
+            items:
+              type: integer
+              minimum: 0
+          default: []
+        obstacles:
+          type: array
+          items:
+            $ref: '#/components/schemas/GridObstacle'
+          default: []
+        dynamicElements:
+          type: array
+          items:
+            $ref: '#/components/schemas/DynamicElement'
+          default: []
+        atmosphere:
+          $ref: '#/components/schemas/Atmosphere'
+          default: default
+      required:
+        - ground
+        - obstacles
+        - dynamicElements
+        - atmosphere
+
+    ScenarioLayersInput:
+      type: object
+      description: 🟢 `ScenarioLayersSchema` em entrada (`packages/shared/src/schemas.ts:83-88`). Todos os campos possuem `.default(...)` no Zod e são opcionais no payload de entrada.
+      properties:
+        ground:
+          type: array
+          description: Matriz 2D de índices de tile (`int >= 0`). Na criação, se `ground.length !== gridHeight`, é regenerada com zeros (`scenario.repository.ts:85-88`).
+          items:
+            type: array
+            items:
+              type: integer
+              minimum: 0
+          default: []
+        obstacles:
+          type: array
+          items:
+            $ref: '#/components/schemas/GridObstacle'
+          default: []
+        dynamicElements:
+          type: array
+          items:
+            $ref: '#/components/schemas/DynamicElement'
+          default: []
+        atmosphere:
+          $ref: '#/components/schemas/Atmosphere'
+          default: default
+
+    Scenario2D:
+      type: object
+      description: 🟢 Modelo `Scenario2D` (`packages/shared/src/schemas.ts:232-245`).
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaignId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        mode:
+          $ref: '#/components/schemas/ScenarioMode'
+        gridWidth:
+          type: integer
+          minimum: 6
+          maximum: 40
+        gridHeight:
+          type: integer
+          minimum: 6
+          maximum: 30
+        tilesetTheme:
+          $ref: '#/components/schemas/TilesetTheme'
+        backgroundImageUrl:
+          type:
+            - string
+            - 'null'
+        layers:
+          $ref: '#/components/schemas/ScenarioLayersInput'
+        spawnPoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpawnPoint'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - campaignId
+        - name
+        - mode
+        - gridWidth
+        - gridHeight
+        - tilesetTheme
+        - backgroundImageUrl
+        - layers
+        - spawnPoints
+        - createdAt
+        - updatedAt
+
+    CreateScenarioRequest:
+      type: object
+      description: 🟢 `CreateScenarioSchema` (`packages/shared/src/schemas.ts:90-104`).
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        mode:
+          $ref: '#/components/schemas/ScenarioMode'
+        gridWidth:
+          type: integer
+          minimum: 6
+          maximum: 40
+          default: 16
+        gridHeight:
+          type: integer
+          minimum: 6
+          maximum: 30
+          default: 12
+        tilesetTheme:
+          $ref: '#/components/schemas/TilesetTheme'
+          default: tavern
+        backgroundImageUrl:
+          type:
+            - string
+            - 'null'
+          default: null
+          description: 🟢 Obrigatório (string não vazia) quando `mode === 'image_grid'`.
+        layers:
+          $ref: '#/components/schemas/ScenarioLayersInput'
+        spawnPoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpawnPoint'
+          default:
+            - x: 1
+              y: 1
+              label: Entrada
+      required:
+        - name
+        - mode
+
+    UpdateScenarioRequest:
+      type: object
+      description: |
+        🟢 `UpdateScenarioSchema = CreateScenarioSchema.partial()` (`packages/shared/src/schemas.ts:106`).
+        ⚠️ **ACH-06 / IR-18**: campos top-level omitidos são preservados (`undefined`), mas se `layers` for enviado parcialmente, `ScenarioLayersSchema` preenche subcampos omitidos com defaults (`[]`/`'default'`) e sobrescreve as camadas no banco.
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        mode:
+          $ref: '#/components/schemas/ScenarioMode'
+        gridWidth:
+          type: integer
+          minimum: 6
+          maximum: 40
+        gridHeight:
+          type: integer
+          minimum: 6
+          maximum: 30
+        tilesetTheme:
+          $ref: '#/components/schemas/TilesetTheme'
+        backgroundImageUrl:
+          type:
+            - string
+            - 'null'
+        layers:
+          $ref: '#/components/schemas/ScenarioLayersInput'
+        spawnPoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpawnPoint'
+
+    ScenarioResponse:
+      type: object
+      properties:
+        scenario:
+          $ref: '#/components/schemas/Scenario2D'
+      required:
+        - scenario
+
+    # ============================================================
+    # Sessões Ao Vivo e Participantes
+    # ============================================================
+    LiveSessionSummary:
+      type: object
+      description: 🟢 Modelo `LiveSessionSummary` (`apps/server/src/modules/sessions/session-engine.ts:64-74`).
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaignId:
+          type: string
+          format: uuid
+        roomCode:
+          type: string
+          minLength: 6
+          maxLength: 6
+          description: Código de 6 caracteres do alfabeto `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (`session-engine.ts:25,94-104`).
+        inviteUrl:
+          type: string
+          format: uri
+          description: URL gerada como `${publicBaseUrl}/join/${roomCode}` (`session-engine.ts:106-108`).
+        controlMode:
+          $ref: '#/components/schemas/ControlMode'
+        activePlayerId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        activeScenarioId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - campaignId
+        - roomCode
+        - inviteUrl
+        - controlMode
+        - activePlayerId
+        - activeScenarioId
+        - status
+        - createdAt
+
+    LiveSessionResponse:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/LiveSessionSummary'
+      required:
+        - session
+
+    CloseSessionResponse:
+      type: object
+      description: 🟢 Retorno de `POST /api/sessions/{sessionId}/close` (`session-engine.ts:630,655`).
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - closed
+        savedAt:
+          type: string
+          format: date-time
+      required:
+        - sessionId
+        - status
+        - savedAt
+
+    AddParticipantRequest:
+      type: object
+      description: 🟢 `AddParticipantSchema` (`apps/server/src/modules/sessions/session.routes.ts:7-10`).
+      properties:
+        characterId:
+          type: string
+          minLength: 1
+        playerName:
+          type: string
+          minLength: 1
+          maxLength: 60
+      required:
+        - characterId
+        - playerName
+
+    ParticipantCredentials:
+      type: object
+      description: 🟢 Retorno de `SessionEngine.joinParticipant` (`session-engine.ts:240,262-281`).
+      properties:
+        id:
+          type: string
+          format: uuid
+        playerToken:
+          type: string
+          minLength: 48
+          maxLength: 48
+          description: Token hexadecimal de 192 bits (`crypto.randomBytes(24).toString('hex')`) usado pelo jogador no handshake Socket.IO `/session`.
+        playerName:
+          type: string
+        characterId:
+          type: string
+          format: uuid
+      required:
+        - id
+        - playerToken
+        - playerName
+        - characterId
+
+    ParticipantJoinResponse:
+      type: object
+      properties:
+        participant:
+          $ref: '#/components/schemas/ParticipantCredentials'
+      required:
+        - participant
+
+    ReleaseParticipantResponse:
+      type: object
+      description: 🟢 Retorno de `POST /api/sessions/{sessionId}/participants/{participantId}/release` (`session-engine.ts:297,308`).
+      properties:
+        participantId:
+          type: string
+          format: uuid
+        released:
+          type: boolean
+          enum:
+            - true
+      required:
+        - participantId
+        - released

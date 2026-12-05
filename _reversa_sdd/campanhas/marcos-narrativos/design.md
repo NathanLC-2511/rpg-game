@@ -46,7 +46,7 @@
 ## Fluxos Alternativos
 
 - **Falha SQL durante reordenação:** o bloco `catch` executa `this.db.exec('ROLLBACK')` e relança o erro para o `errorHandler` (`campaign.repository.ts:329-332`). 🟢
-- **IDs duplicados em `orderedIds`:** não há checagem de unicidade no array; o último índice vence no `UPDATE` em loop, podendo deixar lacunas na numeração de `order_index` (`campaign.repository.ts:318`). 🟡
+- **IDs duplicados em `orderedIds`:** não há checagem de unicidade no array (`packages/shared/src/schemas.ts:58-60`); o último índice vence no `UPDATE` em loop, podendo deixar lacunas na numeração de `order_index` (`campaign.repository.ts:318`). 🟢
 - **Exclusão de marco intermediário:** remove a linha sem compactar os `order_index` remanescentes; a ordenação continua válida por `ORDER BY order_index ASC`, mas a sequência fica com saltos até a próxima reordenação (`campaign.repository.ts:337-345`). 🟢
 - **Acesso a marco de outra campanha:** `WHERE id = ? AND campaign_id = ?` garante que o marco não seja localizado e responde `404 NOT_FOUND` (`campaign.repository.ts:271,339`). 🟢
 
@@ -56,7 +56,7 @@
 - **`node:sqlite` (`DatabaseSync`)** — prepared statements e controle transacional manual (`BEGIN/COMMIT/ROLLBACK`). 🟢
 - **`@rpg-game/shared`** — `CreateMilestoneSchema`, `UpdateMilestoneSchema`, `ReorderMilestonesSchema`, `StoryMilestone`. 🟢
 - **`HttpError` (`server-core`)** — sinalização de `400 VALIDATION_ERROR` e `404 NOT_FOUND`. 🟢
-- **Consumidores indiretos:** `buildCampaignDetail`, `POST /snapshot`, `GET /context` e `SessionEngine.getMasterState` leem `listMilestones(campaignId)` (`campaign.routes.ts:75,110,214`, `session-engine.ts:744`). 🟢
+- **Consumidores indiretos:** `buildCampaignDetail`, `POST /snapshot`, `GET /context` e `SessionEngine.getMasterState` leem `listMilestones(campaignId)` (`campaign.routes.ts:75,110,214`, `session-engine.ts:742`). 🟢
 
 ## Decisões de Design Identificadas
 
@@ -77,15 +77,15 @@ Stateless em memória. Persistido na tabela `story_milestones` (`001_initial_sch
 - `description TEXT NOT NULL DEFAULT ''`
 - `is_completed INTEGER NOT NULL DEFAULT 0`
 - `completed_at TEXT` (ISO-8601 ou `NULL`)
-- Índice: `idx_milestones_campaign ON story_milestones(campaign_id, order_index)`.
+- Índice: `idx_milestones_campaign_order ON story_milestones(campaign_id, order_index)` (`001_initial_schema.sql:111`).
 
 ## Observabilidade
 
 - As 4 rotas de marcos (`campaign.routes.ts:154-195`) **não** emitem chamadas `logger.info`. 🟢
-- Erros de validação e não encontrado passam pelo `errorHandler` central (erros 5xx geram `logger.error`). 🟢
+- Erros de validação e não encontrado passam pelo `errorHandler` central (`apps/server/src/utils/errors.ts:17-69`), que **não** emite chamadas `logger.error` mesmo em erros `500 INTERNAL_ERROR` (`errors.ts:62-68`). 🟢
 
 ## Riscos e Lacunas
 
-- 🟡 **IDs duplicados em `orderedIds`:** `ReorderMilestonesSchema` não valida unicidade dos elementos, permitindo sobrescritas repetidas e saltos nos índices durante `reorderMilestones`.
-- 🟡 **Ausência de `UPDATE` em tempo real à sessão ativa:** diferentemente de `characters` (que aciona `onCharacterChanged`), alterar/concluir um marco via REST não dispara broadcast automático de `session:master_state` para uma sessão ao vivo aberta; a UI do painel ao vivo precisa atualizar localmente ou recarregar o estado (`campaign.routes.ts:176-185`, `LiveSessionPage.tsx`).
-- 🟡 **Requisito RN-02 (mínimo de 1 marco):** não há validação impedindo campanha sem marcos; ver `campanhas/questions.md` (`Q-CAMP-03`).
+- 🟢 **IDs duplicados em `orderedIds`:** `ReorderMilestonesSchema` (`packages/shared/src/schemas.ts:58-60`) não valida unicidade dos elementos, permitindo sobrescritas repetidas e saltos nos índices durante `reorderMilestones` (`campaign.repository.ts:318`).
+- 🟢 **Ausência de `UPDATE` em tempo real à sessão ativa:** diferentemente de `characters` (que aciona `onCharacterChanged` em `app.ts:72`), alterar/concluir um marco via REST não dispara broadcast automático de `session:master_state` para uma sessão ao vivo aberta (`app.ts:64`, `campaign.routes.ts:20-25,154-195`); a UI do painel ao vivo (`LiveSessionPage.tsx:356-373`) só reflete mudanças após novo evento ou reconexão.
+- 🟡 **Requisito RN-02 (mínimo de 1 marco):** não há validação impedindo campanha sem marcos (`campaign.repository.ts:117-139,337-346`, `session-engine.ts:188-221`); decisão de produto pendente em `campanhas/questions.md` (`Q-CAMP-03`).

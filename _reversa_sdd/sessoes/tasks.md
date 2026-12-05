@@ -54,10 +54,10 @@
   - Critério de pronto: 4 rotas montadas sob `/api` com `masterAuth`, status `201`/`200` corretos em `POST /campaigns/:campaignId/sessions`, broadcasts após `close`/`participants`/`release` e logs estruturados emitidos.
   - Confiança: 🟢
 
-- [ ] T-09, Resolver lacunas de segurança e integridade após decisão humana: autenticação de `HOST_MASTER` no WS (`ACH-01`), sanitização de elementos/NPCs ocultos em `getPublicState` (`ACH-02`/`ACH-15`), endpoint público de entrada (`ACH-03`), reentrada com sala cheia (`IR-09`) e bloqueio de mutações em sessão `closed`
-  - Origem no legado: `apps/server/src/modules/sessions/session.gateway.ts:125`, `apps/server/src/modules/sessions/session-engine.ts:247,404-507,730-731`, `apps/server/src/modules/sessions/session.routes.ts:40-67`
-  - Critério de pronto: contratos e testes atualizados conforme decisões registradas em [questions.md](questions.md).
-  - Confiança: 🔴
+- [ ] T-09, Evoluir segurança e integridade conforme decisões validadas pelo stakeholder (não presentes no legado): autenticação explícita de `HOST_MASTER` no WS + remoção opcional de `sessionId` público (`ACH-01`), sanitização de `dynamicElements`/`spawnPoints`/NPCs ocultos em `getPublicState` (`ACH-02`/`ACH-15`), endpoints públicos de entrada por `roomCode` fora de `masterAuth` + bloqueio anti-sequestro até `releaseParticipant` (`ACH-03`/`ACH-10`/`IR-01`), reentrada por `playerToken` válido antes da checagem de 8 vagas (`IR-09`), `masterConnected = false` + `LOCKED_NARRATION` pós-restart + watchdog contínuo em `master:heartbeat` (`ADR-010`), limpeza de `requested_dice` pós-rolagem (`ACH-11`) e bloqueio uniforme em sessões `closed` / campanhas `archived` + remoção de `'paused'` (`ACH-12`)
+  - Origem no legado: `apps/server/src/modules/sessions/session.gateway.ts:101-151,224-227`, `apps/server/src/modules/sessions/session-engine.ts:83,181-192,247-268,375-656,707-734`, `apps/server/src/modules/sessions/session.routes.ts:40-67`
+  - Critério de pronto: implementação e testes de regressão aderentes às decisões validadas em `questions.md#pergunta-1`, `#pergunta-2`, `#pergunta-3`, `#pergunta-6`, `#pergunta-7`, `#pergunta-8` e `#pergunta-9` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-1], `#pergunta-2`, `#pergunta-3`, `#pergunta-6`, `#pergunta-7`, `#pergunta-8`, `#pergunta-9`).
+  - Confiança: 🟢
 
 ## Tarefas de Teste
 
@@ -77,13 +77,16 @@
 3. **T-04**, **T-05** e **T-06** (projeções, controle de turnos e tabuleiro/dados) — podem evoluir em paralelo sobre T-01..T-03.
 4. **T-07** (`SessionGateway`) e **T-08** (`createSessionRoutes` + `app.ts`) — conectam o motor aos transportes HTTP e Socket.IO.
 5. **TT-01..TT-04** — validação de regressão ponta a ponta.
-6. **T-09** — bloqueada pelas decisões humanas em [questions.md](questions.md).
+6. **T-09** — desbloqueada após validação humana das decisões em `_reversa_sdd/questions.md` (implementação de evolução sobre a paridade do legado).
 
-## Lacunas Pendentes (🔴)
+## Lacunas Pendentes — Validadas pelo Stakeholder
 
-- **Autenticação de `HOST_MASTER` no WebSocket (ACH-01):** definir mecanismo de credencial no handshake para impedir escalada via `sessionId` público.
-- **Sanitização de `getPublicState` (ACH-02 / ACH-15):** definir se elementos dinâmicos ocultos, `spawnPoints` e NPCs com `visible = false` serão removidos do payload público.
-- **Fluxo público de entrada de jogadores (ACH-03 / ACH-10):** definir endpoint público `POST /join` por `roomCode` (separado de `masterAuth`), política de reentrada com token e proteção anti-sequestro (IR-01).
-- **Reentrada com sala cheia (IR-09):** decidir se personagem já vinculado pode reconectar via REST quando `participants.length === 8`.
-- **Persistência de `masterConnected` após restart:** decidir se o estado inicial pós-reinício deve ser `false` até um `HOST_MASTER` conectar ou se deve acionar auto-lock na subida.
-- **Consumo de `requested_dice` (ACH-11):** decidir se o dado solicitado deve ser limpo após uma rolagem bem-sucedida e ao entrar em `PLAYER_TURN`.
+> Nenhuma lacuna pendente de decisão humana nesta unit — todas as lacunas anteriores foram validadas pelo stakeholder em 2026-12-04 (os comportamentos abaixo descrevem **decisões de evolução** ainda não implementadas no código legado):
+
+- 🟢 **Autenticação de `HOST_MASTER` no WebSocket (ACH-01):** proteger o handshake `HOST_MASTER` com autenticação explícita (token efêmero de sessão do Mestre em `local`; cookie `HTTPOnly`/`Secure`/`SameSite` ou JWT Bearer validando posse da campanha em `credentials`) e remover `sessionId` de `PublicSessionState` caso não seja necessário ao cliente público ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-1]).
+- 🟢 **Sanitização de `getPublicState` (ACH-02 / ACH-15):** filtrar no servidor `activeScenario.layers.dynamicElements` com `visible: false`, omitir `spawnPoints` e filtrar `dynamicOverrides.npcs` invisíveis em `getPublicState()`, mantendo os dados completos apenas em `MasterSessionState` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-2]).
+- 🟢 **Fluxo público de entrada de jogadores (ACH-03 / ACH-10 / IR-01):** criar endpoints públicos por `roomCode` fora de `masterAuth`, incorporar as telas de Jogador Mobile (`/join/:roomCode`) e Mesa Compartilhada (`TABLETOP_VIEW`) na SPA `apps/web` (substituindo o simulador) e bloquear reentrada em personagem já vinculado até `releaseParticipant` pelo Mestre ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-3]).
+- 🟢 **Reentrada com sala cheia (IR-09):** permitir reentrada de personagem já vinculado quando apresentar `playerToken` válido correspondente ao vínculo existente, checando identidade antes do limite de 8 vagas (sem ocupar nova vaga) e exigindo `releaseParticipant` para transferência de dispositivo ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-6]).
+- 🟢 **Persistência de `masterConnected` após restart e watchdog de heartbeat (ADR-010):** assumir `masterConnected = false` e forçar `LOCKED_NARRATION` após reinício do servidor com sessões `active` persistidas, e transformar `master:heartbeat` em watchdog contínuo no servidor ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-7]).
+- 🟢 **Consumo de `requested_dice` (ACH-11):** limpar `requested_dice` automaticamente após rolagem bem-sucedida de dado solicitado e revogar `can_roll_dice` quando em `LOCKED_NARRATION` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-8]).
+- 🟢 **Sessões `closed`, campanhas `archived` e estado `'paused'` (ACH-12):** remover `'paused'` dos contratos enquanto não houver máquina de estados formal, bloquear uniformemente mutações e conexões WS em sessões `'closed'` (com `closeSession` zerando permissões) e impedir `startSession` em campanhas `'archived'` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-9]).

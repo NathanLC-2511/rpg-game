@@ -45,19 +45,19 @@
   - Confiança: 🟢
 
 - [ ] T-07, Integrar cliente HTTP (`masterApi.updateMemory`, `masterApi.getContext`) e fluxo de edição/rascunho local da Bíblia da Campanha na UI
-  - Origem no legado: `apps/web/src/api/client.ts:88-95`, `apps/web/src/pages/CampaignPrepPage.tsx:83-85,187-202,543-600`, `apps/web/src/pages/LiveSessionPage.tsx:344-354`
-  - Critério de pronto: aba "Bíblia da Campanha" carrega/salva `loreSummary` e `privateNotes`, guarda rascunho `memory:<campaignId>` em `localStorage` em falhas e limpa ao persistir; `LiveSessionPage` exibe `state.privateNotes` na seção privada do Mestre.
-  - Confiança: 🟡
+  - Origem no legado: `apps/web/src/api/client.ts:88-95`, `apps/web/src/pages/CampaignPrepPage.tsx:83-85,187-202,543-600`, `apps/web/src/utils/draftStorage.ts:1-25`, `apps/web/src/pages/LiveSessionPage.tsx:344-354`
+  - Critério de pronto: aba "Bíblia da Campanha" carrega/salva `loreSummary` e `privateNotes`, guarda rascunho `rpg_draft:memory:<campaignId>` em `localStorage` em falhas e limpa ao persistir; `LiveSessionPage` exibe `state.privateNotes` na seção privada do Mestre.
+  - Confiança: 🟢
 
 - [ ] T-08, Avaliar envelopamento transacional de `updateMemory` e broadcast de atualização para sessão ao vivo ativa
   - Origem no legado: `apps/server/src/modules/campaigns/campaign.repository.ts:224-235`, `apps/server/src/modules/campaigns/campaign.routes.ts:94-104`, `apps/server/src/app.ts:72`
   - Critério de pronto: decidir se `updateMemory` será envolvido em `BEGIN/COMMIT` e se `PUT /memory` acionará `gateway.broadcastCampaignUpdate(campaignId)` para atualizar `LiveSessionPage` em tempo real.
   - Confiança: 🟡
 
-- [ ] T-09, Definir e implementar política de privacidade de `privateNotes` em `GET /context` antes de conectar provedor de IA em nuvem (Feature 002)
-  - Origem no legado: `apps/server/src/modules/campaigns/campaign.routes.ts:122-125`, `.env.example:20-22`, `_reversa_sdd/domain.md:36,87`
-  - Critério de pronto: após decisão humana sobre governança de dados, aplicar flag de opt-in, filtragem ou segregação de escopo para `privateNotes` antes de enviar `CampaignContextPayload` para `AI_PROVIDER`.
-  - Confiança: 🔴
+- [ ] T-09, Implementar política de privacidade de `privateNotes` (opt-in explícito), orçamento de tokens, sumarização automática e `recentEvents` em `GET /context` antes de conectar provedor de IA em nuvem (Feature 002 — evolução validada)
+  - Origem no legado: `apps/server/src/modules/campaigns/campaign.routes.ts:122-125`, `.env.example:20-22`, `_reversa_sdd/domain.md:36,87` (no legado atual, `privateNotes` é incluído por padrão sem orçamento de tokens nem `recentEvents`)
+  - Critério de pronto: exigir opt-in explícito para enviar `memory.privateNotes` a provedores de IA em nuvem (não compartilhar informações privadas por padrão) e implementar orçamento de tokens, sumarização automática e inclusão de `recentEvents` da sessão ao vivo no `CampaignContextPayload` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-12]).
+  - Confiança: 🟢
 
 ## Tarefas de Teste
 
@@ -79,10 +79,12 @@
 3. **T-04** e **T-05** (rotas HTTP `PUT /memory` e `GET /context`) — dependem de T-01..T-03 e dos repositórios de cenários/personagens.
 4. **T-06** (projeções `PublicSessionState` vs. `MasterSessionState`) — garante sigilo em tempo real ao consumir `getMemory`.
 5. **T-07** (integração UI e rascunho local) + **TT-01..TT-05** (validação automatizada de contrato, sigilo e resiliência).
-6. **T-08** e **T-09** — bloqueados por decisão humana sobre melhorias de consistência e política de envio de `privateNotes` à IA em nuvem.
+6. **T-08** (melhoria de consistência inferida) e **T-09** (evolução validada pelo stakeholder para Feature 002 — Pergunta 12, além da autenticação WS `HOST_MASTER` validada na Pergunta 1).
 
-## Lacunas Pendentes (🔴)
+## Decisões Validadas pelo Stakeholder (🟢)
 
-- **Política de envio de `privateNotes` para provedor de IA em nuvem (Feature 002):** decidir antes de ativar `AI_PROVIDER`/`AI_API_KEY` se `memory.privateNotes` presente em `GET /api/campaigns/:campaignId/context` pode trafegar para APIs externas em nuvem, se depende de consentimento explícito (opt-in) por campanha ou se deve ser excluído/filtrado do prompt externo.
-- **Autenticação do papel `HOST_MASTER` no WebSocket (ACH-01 / RN-06):** decidir mecanismo de autenticação do handshake Socket.IO para impedir que qualquer portador do `roomCode` público entre na sala `session:<id>:master` e leia `privateNotes` via `session:master_state`.
-- **Orçamento de tokens e escopo final da Feature 002:** definir se `CampaignContextPayload` precisará de limite agregado de caracteres/tokens, truncamento/sumarização ou inclusão de `recentEvents` da sessão ao vivo.
+> Nenhuma lacuna pendente nesta sub-unit após validação humana em 2026-12-04.
+
+- **Política de envio de `privateNotes` para provedor de IA em nuvem (Feature 002) 🟢:** no código legado atual, `GET /api/campaigns/:campaignId/context` inclui `memory.privateNotes` incondicionalmente (`campaign.routes.ts:124`); para evolução/reimplementação, exigir opt-in explícito para enviar `memory.privateNotes` a provedores de IA em nuvem, não compartilhando informações privadas por padrão ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-12]).
+- **Autenticação do papel `HOST_MASTER` no WebSocket (ACH-01 / RN-06) 🟢:** no código legado atual, `SessionGateway` aceita `auth.role = 'HOST_MASTER'` sem credencial (`session.gateway.ts:101-136`); para evolução/reimplementação, proteger o handshake `HOST_MASTER` por autenticação explícita (token efêmero de sessão do Mestre em modo `local`, e cookie `HTTPOnly`/`Secure`/`SameSite` ou JWT Bearer validando posse da campanha em `credentials`, alinhado à Pergunta 4) e remover `sessionId` de `PublicSessionState` caso não seja necessário ao cliente público ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-1]).
+- **Orçamento de tokens e escopo final da Feature 002 🟢:** no código legado atual, `CampaignContextPayload` não possui limite de tokens nem eventos de sessão (`campaign.routes.ts:106-152`); para evolução/reimplementação, implementar orçamento de tokens, sumarização automática e inclusão de `recentEvents` da sessão ao vivo no `CampaignContextPayload` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-12]).

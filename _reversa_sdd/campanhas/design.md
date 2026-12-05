@@ -46,7 +46,7 @@
 ## Fluxo Principal
 
 ### Criação e preparação de campanha 🟢
-1. Middleware `masterAuth` resolve `req.master` (`local-master-1` em `AUTH_MODE=local`) (`apps/server/src/app.ts:69-75`).
+1. Middleware `masterAuth` resolve `req.master` (`local-master-1` em `AUTH_MODE=local`) (`apps/server/src/app.ts:63-64`, `apps/server/src/middleware/master-identity.ts:18-28`).
 2. `POST /api/campaigns` valida `req.body` com `CreateCampaignSchema` (`campaign.routes.ts:40`).
 3. `CampaignRepository.create` gera UUID (`crypto.randomUUID()`), insere a campanha com `status = 'active'` e insere o registro inicial vazio em `campaign_memory` (`campaign.repository.ts:121-136`).
 4. `buildCampaignDetail` carrega `requireOwned`, `listMilestones`, `getMemory`, `scenarios.listByCampaign`, `characters.listByCampaign` e `sessions.findActiveByCampaign`, montando o agregado `CampaignDetail` (`campaign.routes.ts:200-228`).
@@ -61,7 +61,7 @@
 
 ## Fluxos Alternativos
 
-- **Validação Zod inválida:** qualquer schema falhando lança `ZodError`, encaminhado via `next(err)` ao `errorHandler`, que responde `400 VALIDATION_ERROR` com `details` por campo (`campaign.routes.ts:45-47`, `utils/errors.ts:35-44`). 🟢
+- **Validação Zod inválida:** qualquer schema falhando lança `ZodError`, encaminhado via `next(err)` ao `errorHandler`, que responde `400 VALIDATION_ERROR` com `details` por campo (`campaign.routes.ts:45-47`, `utils/errors.ts:29-41`). 🟢
 - **Campanha inexistente ou de outro Mestre:** `requireOwned` lança `HttpError(404, 'NOT_FOUND', 'Campanha não encontrada.')` (`campaign.repository.ts:111-113`). 🟢
 - **Query `status` inválida em `GET /campaigns`:** `CampaignStatusSchema.catch('active')` converte silenciosamente qualquer valor diferente de `'active'|'archived'` para `'active'` em vez de retornar 400 (`campaign.routes.ts:30`). 🟢
 - **Linha ausente em `campaign_memory`:** `getMemory` faz recuperação defensiva via `INSERT OR IGNORE` retornando strings vazias em vez de falhar (`campaign.repository.ts:206-212`). 🟢
@@ -81,10 +81,10 @@
 
 | Decisão | Evidência no código | Confiança |
 |---------|---------------------|-----------|
-| Injeção manual de dependências por factory (`createCampaignRoutes(deps)`) sem container DI | `apps/server/src/modules/campaigns/campaign.routes.ts:20-25`, `apps/server/src/app.ts:43-75` | 🟢 |
+| Injeção manual de dependências por factory (`createCampaignRoutes(deps)`) sem container DI | `apps/server/src/modules/campaigns/campaign.routes.ts:20-25`, `apps/server/src/app.ts:33-38,63-64` | 🟢 |
 | Repositório SQLite síncrono direto sem ORM, mapeando `snake_case` → `camelCase` via `mapCampaign`/`mapMilestone` | `apps/server/src/modules/campaigns/campaign.repository.ts:42-67` | 🟢 |
 | Agregação de leitura (`buildCampaignDetail` e `GET /context`) mantida na camada de rota em vez de um service dedicado | `apps/server/src/modules/campaigns/campaign.routes.ts:106-152,200-228` | 🟢 |
-| `create()` insere `campaigns` e `campaign_memory` em dois statements separados sem `BEGIN/COMMIT` (diferente de `reorderMilestones`) | `apps/server/src/modules/campaigns/campaign.repository.ts:124-136` | 🟡 |
+| `create()` insere `campaigns` e `campaign_memory` em dois statements separados sem `BEGIN/COMMIT` (diferente de `reorderMilestones`) | `apps/server/src/modules/campaigns/campaign.repository.ts:124-136,315-332` | 🟢 |
 | `campaigns.current_scenario_id` modelado como `TEXT` sem `REFERENCES scenarios_2d(id)` para evitar ciclo de FK com `scenarios_2d.campaign_id` | `apps/server/src/db/migrations/001_initial_schema.sql:23,48` | 🟡 |
 | `snapshot_json` armazenado como texto JSON na própria tabela `campaigns` (sobrescreve snapshot anterior, mantendo apenas o último) | `apps/server/src/modules/campaigns/campaign.repository.ts:190-196` | 🟢 |
 
@@ -92,8 +92,8 @@
 
 O módulo `campaigns` é **stateless em memória** (`CampaignRepository` guarda apenas a referência `this.db`). Todo estado persistido reside em três tabelas SQLite (`001_initial_schema.sql:15-44`): 🟢
 
-- **`campaigns`**: `id (PK)`, `owner_id (FK users.id)`, `title`, `theme`, `summary`, `basic_rules`, `status ('active'|'archived')`, `current_scenario_id (nullable, sem FK)`, `snapshot_json (nullable TEXT)`, `created_at`, `updated_at`. Índice `idx_campaigns_owner(owner_id, status)`.
-- **`story_milestones`**: `id (PK)`, `campaign_id (FK campaigns.id ON DELETE CASCADE)`, `order_index (INTEGER)`, `title`, `description`, `is_completed (0|1)`, `completed_at (nullable TEXT)`. Índice `idx_milestones_campaign(campaign_id, order_index)`.
+- **`campaigns`**: `id (PK)`, `owner_id (FK users.id)`, `title`, `theme`, `summary`, `basic_rules`, `status ('active'|'archived')`, `current_scenario_id (nullable, sem FK)`, `snapshot_json (nullable TEXT)`, `created_at`, `updated_at`. Índice `idx_campaigns_owner_status(owner_id, status)` (`001_initial_schema.sql:110`).
+- **`story_milestones`**: `id (PK)`, `campaign_id (FK campaigns.id ON DELETE CASCADE)`, `order_index (INTEGER)`, `title`, `description`, `is_completed (0|1)`, `completed_at (nullable TEXT)`. Índice `idx_milestones_campaign_order(campaign_id, order_index)` (`001_initial_schema.sql:111`).
 - **`campaign_memory`**: `campaign_id (PK, FK campaigns.id ON DELETE CASCADE)`, `lore_summary`, `private_notes`, `updated_at`.
 
 Qualquer alteração em memória ou marcos atualiza também `campaigns.updated_at`, mantendo a ordenação da listagem (`ORDER BY updated_at DESC`) coerente com a atividade recente (`campaign.repository.ts:235,260,301,327,344`). 🟢
@@ -110,9 +110,9 @@ Qualquer alteração em memória ou marcos atualiza também `campaigns.updated_a
 
 ## Riscos e Lacunas
 
-- 🔴 **Restauração de snapshot indefinida (ACH-05):** `campaigns.snapshot_json` é gravado mas nunca exposto em API nem restaurado em nenhum fluxo; requer decisão se será apenas histórico ou ponto de restauração (sobrescrevendo `milestones`, `memory`, `characters` e `pos_x/pos_y`).
-- 🔴 **Política de `privateNotes` no contexto da IA:** `GET /campaigns/:campaignId/context` inclui `memory.privateNotes` no `CampaignContextPayload`; antes da integração com provedor em nuvem (feature 002), validar se notas privadas podem trafegar externamente (`campaign.routes.ts:124`).
-- 🟡 **Ausência de validação de `currentScenarioId` (ACH-07):** `PATCH /campaigns/:campaignId` e `POST /snapshot` permitem gravar ID de cenário inexistente ou de outra campanha.
-- 🟡 **Criação sem transação:** se a inserção em `campaign_memory` falhar após inserir `campaigns`, a campanha fica sem linha de memória até o primeiro `getMemory()` (mitigado pelo `INSERT OR IGNORE` em `getMemory`).
-- 🟡 **Contagem N+1 em `listByOwner`:** 3 queries adicionais por campanha; sem impacto perceptível para dezenas de campanhas locais, mas sem paginação nem agregação em query única (`campaign.repository.ts:77-96`).
-- 🟡 **Dependência circular lógica em `campaign.routes.ts`:** depende de `SessionEngine`, enquanto `SessionEngine` depende de `CampaignRepository` (funciona porque a injeção ocorre no nível de rotas vs. repositório, em `app.ts:43-75`).
+- 🟢 **Restauração de snapshot validada para evolução (ACH-05):** no código legado atual, `campaigns.snapshot_json` é gravado mas nunca exposto em API nem restaurado em nenhum fluxo (`campaign.repository.ts:179-199`, `campaign.routes.ts:70-92`). Decisão validada para evolução/reimplementação: implementar restauração efetiva do snapshot acionada explicitamente pelo Mestre (nunca automaticamente), validando versão e estrutura antes de restaurar, executando a operação em transação e preservando o estado anterior para recuperação ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-11]).
+- 🟢 **Política de `privateNotes` e evolução do contexto da IA validada (Feature 002):** no código legado atual, `GET /campaigns/:campaignId/context` inclui `memory.privateNotes` incondicionalmente no `CampaignContextPayload` (`campaign.routes.ts:124`). Decisão validada para evolução/reimplementação: exigir opt-in explícito para enviar `memory.privateNotes` a provedores de IA em nuvem (não compartilhar informações privadas por padrão) e implementar orçamento de tokens, sumarização automática e inclusão de `recentEvents` da sessão ao vivo no `CampaignContextPayload` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-12]).
+- 🟢 **Ausência de validação de `currentScenarioId` (ACH-07):** `PATCH /campaigns/:campaignId` e `POST /snapshot` permitem gravar ID de cenário inexistente ou de outra campanha (`campaign.repository.ts:155-174,187-196`, `001_initial_schema.sql:23`).
+- 🟢 **Criação sem transação:** `create()` insere `campaigns` e `campaign_memory` em dois statements separados sem `BEGIN/COMMIT`; se a segunda inserção falhar, a campanha fica sem linha de memória até o primeiro `getMemory()` (mitigado pelo `INSERT OR IGNORE` em `getMemory`) (`campaign.repository.ts:124-136,206-212`).
+- 🟢 **Contagem N+1 em `listByOwner`:** executa 3 queries adicionais por campanha retornada, sem paginação nem agregação em query única (`campaign.repository.ts:72-97`).
+- 🟢 **Dependência circular lógica em `campaign.routes.ts`:** `campaign.routes.ts` depende de `SessionEngine` (`campaign.routes.ts:17,24,211`), enquanto `SessionEngine` depende de `CampaignRepository` (`session-engine.ts:20,88`) — funciona porque a injeção ocorre em níveis distintos (rotas vs. repositório) em `app.ts:33,37,64`.

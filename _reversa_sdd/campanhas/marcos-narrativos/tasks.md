@@ -6,7 +6,7 @@
 ## Pré-requisitos
 
 - [ ] Unit pai `campanhas/` com `CampaignRepository.requireOwned` e tabela `campaigns` disponíveis
-- [ ] Tabela `story_milestones` e índice `idx_milestones_campaign(campaign_id, order_index)` criados (`001_initial_schema.sql:29-37,108`)
+- [ ] Tabela `story_milestones` e índice `idx_milestones_campaign_order(campaign_id, order_index)` criados (`001_initial_schema.sql:29-37,111`)
 - [ ] Schemas `CreateMilestoneSchema`, `UpdateMilestoneSchema`, `ReorderMilestonesSchema` e interface `StoryMilestone` disponíveis em `@rpg-game/shared` (`packages/shared/src/schemas.ts:47-60,215-223`)
 
 ## Tarefas
@@ -52,7 +52,7 @@
 
 ## Tarefas de Migração de Dados (se aplicável)
 
-- [ ] TM-01, Aplicar DDL da tabela `story_milestones` com `FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE` e índice `idx_milestones_campaign` (`001_initial_schema.sql:29-37,108`)
+- [ ] TM-01, Aplicar DDL da tabela `story_milestones` com `FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE` e índice `idx_milestones_campaign_order` (`001_initial_schema.sql:29-37,111`)
 
 ## Ordem Sugerida
 

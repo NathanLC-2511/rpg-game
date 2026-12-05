@@ -37,16 +37,16 @@
 
 ## Fase 4: Geração 📝
 
-- [ ] **Redator** — Specs SDD por componente
-- [ ] **Redator** — OpenAPI (se aplicável)
-- [ ] **Redator** — User Stories (se aplicável)
-- [ ] **Redator** — Code/Spec Matrix
+- [x] ✅ **Redator** — Specs SDD por componente (14 units, 51 arquivos)
+- [x] ✅ **Redator** — OpenAPI (`_reversa_sdd/openapi/master-api.yaml`)
+- [x] ✅ **Redator** — User Stories (`_reversa_sdd/user-stories/preparacao-campanha.md`, `sessao-ao-vivo.md`)
+- [x] ✅ **Redator** — Code/Spec Matrix (`_reversa_sdd/traceability/code-spec-matrix.md`)
 
 ## Fase 5: Revisão ✅
 
-- [ ] **Revisor** — Revisão cruzada de specs
-- [ ] **Revisor** — Resolução de lacunas com o usuário
-- [ ] **Revisor** — Relatório de confiança final
+- [x] ✅ **Revisor** — Revisão cruzada de specs (14 units + artefatos globais e matrizes)
+- [x] ✅ **Revisor** — Resolução de lacunas com o usuário (19/19 respondidas em `_reversa_sdd/questions.md`)
+- [x] ✅ **Revisor** — Relatório de confiança final (`_reversa_sdd/confidence-report.md` — 99,1% — e `_reversa_sdd/gaps.md`)
 
 ---
 

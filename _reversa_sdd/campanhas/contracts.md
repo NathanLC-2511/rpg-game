@@ -1,14 +1,14 @@
 # Campanhas, Contratos Externos
 
 > Especificação operacional das 11 rotas HTTP expostas pelo módulo `campaigns` (`apps/server/src/modules/campaigns/campaign.routes.ts`).
-> Prefixo base: `/api` (montado em `apps/server/src/app.ts:69-75`).
+> Prefixo base: `/api` (montado em `apps/server/src/app.ts:63-64`).
 > Escala de confiança: 🟢 CONFIRMADO no código · 🟡 INFERIDO · 🔴 LACUNA.
 
 ## Convenções Transversais
 
-- **Content-Type:** `application/json` (limite de payload: `2mb`, `apps/server/src/app.ts:56`). 🟢
-- **Autenticação (`masterAuth`):** aplicada a todas as rotas sob `/api`. Em `AUTH_MODE=local`, injeta `req.master = { id: 'local-master-1', name: 'Mestre Local', role: 'master' }`; em `AUTH_MODE=credentials`, sempre retorna `401 UNAUTHORIZED` (`apps/server/src/middleware/master-identity.ts:19-34`). 🟢
-- **Envelope de erro padrão (`errorHandler`):** `apps/server/src/utils/errors.ts:17-65` 🟢
+- **Content-Type:** `application/json` (limite de payload: `2mb`, `apps/server/src/app.ts:41`). 🟢
+- **Autenticação (`masterAuth`):** aplicada a todas as rotas sob `/api`. Em `AUTH_MODE=local`, injeta `req.master = { id: 'local-master-1', name: 'Mestre Local', role: 'master' }`; em `AUTH_MODE=credentials`, sempre retorna `401 UNAUTHORIZED` (`apps/server/src/middleware/master-identity.ts:18-39`). 🟢
+- **Envelope de erro padrão (`errorHandler`):** `apps/server/src/utils/errors.ts:17-69` 🟢
   ```json
   {
     "error": {
@@ -128,7 +128,7 @@
     "currentScenarioId": "string | null"
   }
   ```
-  > Nota (`ACH-07`): `currentScenarioId` não valida existência ou pertencimento do cenário à campanha. 🟡
+  > Nota (`ACH-07`): `currentScenarioId` não valida existência ou pertencimento do cenário à campanha (`campaign.repository.ts:155-174`, `001_initial_schema.sql:23`). 🟢
 - **Resposta `200 OK`:** `{ "campaign": Campaign }` (sem `counts` e sem sub-recursos de `CampaignDetail`).
 - **Erros:** `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `404 NOT_FOUND`.
 
@@ -217,7 +217,7 @@
     ]
   }
   ```
-  > Atenção: `memory.privateNotes` é incluído no payload; política de envio externo à IA em nuvem é 🔴 lacuna em aberto.
+  > Atenção: no código legado atual, `memory.privateNotes` é incluído incondicionalmente no payload (`campaign.routes.ts:124`); decisão validada para evolução/reimplementação (Feature 002): exigir opt-in explícito para enviar `memory.privateNotes` a provedores de IA em nuvem (não compartilhar informações privadas por padrão) e implementar orçamento de tokens, sumarização automática e inclusão de `recentEvents` da sessão ao vivo no `CampaignContextPayload` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-12]). 🟢
 - **Erros:** `401 UNAUTHORIZED`, `404 NOT_FOUND`.
 
 ---

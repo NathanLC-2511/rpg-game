@@ -54,21 +54,21 @@
   - Critério de pronto: rotas montadas sob `/api` com middleware `masterAuth` e `onCharacterChanged: (campaignId) => gateway.broadcastCampaignUpdate(campaignId)`.
   - Confiança: 🟢
 
-- [ ] T-09, Corrigir (ou preservar explicitamente conforme decisão) a reaplicação de defaults em `UpdateCharacterSchema` (ACH-06 / IR-18)
-  - Origem no legado: `packages/shared/src/schemas.ts:108-134`
-  - Critério de pronto: se corrigido, definir `UpdateCharacterSchema` (e `attributes` parcial) sem `.default(...)` para que um `PATCH` com `{ "name": "Novo" }` preserve `archetype`, `spriteId`, `attributes`, `notes`, `posX` e `posY` existentes no banco.
-  - Confiança: 🟡
+- [ ] T-09, Implementar `PATCH` parcial profundo em `UpdateCharacterSchema.attributes` eliminando reaplicação de defaults (ACH-06 / IR-18 — evolução validada)
+  - Origem no legado: `packages/shared/src/schemas.ts:108-115,134`, `apps/server/src/modules/characters/character.repository.ts:119-121` (no legado atual, `CharacterAttributesSchema` reaplica defaults e sobrescreve subcampos omitidos em `PATCH` com `attributes` parcial)
+  - Critério de pronto: implementar `PATCH` parcial profundo em `attributes`, preservando os subcampos omitidos, removendo defaults que causem sobrescrita e validando o objeto final completo antes de salvar ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-13]).
+  - Confiança: 🟢
 
-- [ ] T-10, Avaliar endurecimento de validações de domínio: `hp <= maxHp` (IR-17), posição contra grid do cenário (ACH-08) e proteção/limpeza de `active_player_id` na exclusão em sessão ativa (IR-15)
-  - Origem no legado: `packages/shared/src/schemas.ts:108-132`, `apps/server/src/modules/characters/character.repository.ts:91-92,152-161`, `apps/server/src/db/migrations/001_initial_schema.sql:79,90`
-  - Critério de pronto: decisão de produto documentada e, se aprovada, implementada com erros `400 VALIDATION_ERROR` ou limpeza explícita de `live_sessions.active_player_id`.
-  - Confiança: 🔴
+- [ ] T-10, Implementar validações de domínio: bloqueio de exclusão em sessão aberta (IR-15), `hp <= maxHp` (IR-17) e validação de `(posX, posY)` contra o grid atual (ACH-08 — evolução validada)
+  - Origem no legado: `packages/shared/src/schemas.ts:108-132`, `apps/server/src/modules/characters/character.repository.ts:91-92,135-136,152-161`, `apps/server/src/db/migrations/001_initial_schema.sql:79,90` (todas ausentes no código legado atual)
+  - Critério de pronto: (a) bloquear a exclusão de personagens vinculados a participantes de sessões abertas, permitindo apenas após desvinculação (`releaseParticipant`) ou encerramento da sessão; (b) bloquear `hp > maxHp` no HP normal (mantendo HP temporário em campo separado, se aplicável) e validar `posX`/`posY` contra os limites do grid atual ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-14]).
+  - Confiança: 🟢
 
 ## Tarefas de Teste
 
 - [ ] TT-01, Teste do happy path completo de criação (`POST` -> 201 com defaults), atualização (`PATCH` -> 200), listagem via `CampaignDetail` (ordenado por `name ASC`) e exclusão (`DELETE` -> 200 `{ deletedId }`)
 - [ ] TT-02, Teste dos casos de erro principais: `400 VALIDATION_ERROR` para `name` < 2 chars ou atributos fora da faixa; `404 NOT_FOUND` para campanha inexistente/outro Mestre e para `characterId` inexistente ou de outra campanha em `PATCH`/`DELETE`
-- [ ] TT-03, Teste de regressão para ACH-06/IR-18: enviar `PATCH` parcial apenas com `{ "name": "Novo Nome" }` e verificar se campos omitidos (`archetype`, `spriteId`, `attributes`, `notes`, `posX`, `posY`) foram preservados ou sobrescritos conforme especificação aprovada
+- [ ] TT-03, Teste de regressão para ACH-06/IR-18: enviar `PATCH` apenas com `{ "name": "Novo Nome" }` (confirmando preservação dos campos top-level omitidos) e `PATCH` com `{ "attributes": { "hp": 5 } }` (verificando se subcampos omitidos de `attributes` são preservados ou sobrescritos conforme especificação aprovada)
 - [ ] TT-04, Teste de integração do callback `onCharacterChanged`: confirmar que `POST`, `PATCH` e `DELETE` disparam `broadcastCampaignUpdate(campaignId)` (e não disparam quando a operação falha com 400/404)
 - [ ] TT-05, Teste de `ON DELETE CASCADE` (IR-15): criar sessão ativa, vincular participante ao personagem, excluir o personagem via `DELETE` e verificar remoção automática em `session_participants` e atualização do estado público da sessão
 - [ ] TT-06, Teste unitário de `CharacterRepository`: hidratação de `DEFAULT_ATTRIBUTES` em `mapCharacter` com `attributes_json='{}'`, merge raso de `attributes` em `update` e comportamento de `updatePosition` (incluindo preservação de `campaigns.updated_at`)
@@ -85,11 +85,13 @@
 3. **T-04**, **T-05** e **T-06** (`update`, `updatePosition`, `delete`) — completam o repositório.
 4. **T-07** e **T-08** (`createCharacterRoutes` e montagem em `app.ts` com `onCharacterChanged`) — expõem a API HTTP e o broadcast em tempo real.
 5. **TT-01..TT-06** — garantem cobertura de regressão (hoje ausente para `PATCH`, `DELETE`, cascade e broadcast).
-6. **T-09**, **T-10** e **TM-02** — executar após validação humana das lacunas 🔴 sobre `ACH-06`, `IR-15`, `IR-17` e `ACH-08`.
+6. **T-09**, **T-10** e **TM-02** — evoluções validadas pelo stakeholder (Perguntas 13 e 14) para corrigir `ACH-06`, `IR-15`, `IR-17` e `ACH-08`, além da otimização de índice `TM-02`.
 
-## Lacunas Pendentes (🔴)
+## Decisões Validadas pelo Stakeholder (🟢)
 
-- **Correção de `UpdateCharacterSchema` (ACH-06 / IR-18):** decidir se `PATCH` parcial deve preservar campos omitidos removendo os `.default(...)` do schema de atualização (recomendado) ou manter o comportamento legado.
-- **Validação `hp <= maxHp` (IR-17):** decidir se `hp > maxHp` deve ser bloqueado na validação ou permitido (ex.: pontos de vida temporários).
-- **Validação de posição inicial/editada contra grid (ACH-08):** decidir se `create`/`update` devem validar `(posX, posY)` contra o cenário ativo da campanha e/ou evitar empilhamento de todos os personagens em `(1,1)`.
-- **Exclusão de personagem em sessão ativa (IR-15):** decidir se `DELETE` deve ser bloqueado enquanto o personagem estiver vinculado a uma sessão ativa ou se, ao permitir o cascade em `session_participants`, também deve limpar `live_sessions.active_player_id` quando coincidir com o participante removido.
+> Nenhuma lacuna pendente nesta unit após validação humana em 2026-12-04.
+
+- **Correção de `UpdateCharacterSchema.attributes` (ACH-06 / IR-18) 🟢:** no código legado atual, `PATCH` com `attributes` parcial sobrescreve subcampos omitidos com defaults (`schemas.ts:108-115,134`); para evolução/reimplementação, implementar `PATCH` parcial profundo em `attributes`, preservando os subcampos omitidos, removendo defaults que causem sobrescrita e validando o objeto final completo antes de salvar ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-13]).
+- **Validação `hp <= maxHp` (IR-17) 🟢:** ausente no código legado atual (`schemas.ts:108-115`); para evolução/reimplementação, bloquear `hp > maxHp` no HP normal, mantendo HP temporário em campo separado, se aplicável ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-14]).
+- **Validação de posição inicial/editada contra grid (ACH-08) 🟢:** ausente no código legado atual (`character.repository.ts:91-92,135-136`); para evolução/reimplementação, validar `posX`/`posY` contra os limites do grid atual ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-14]).
+- **Exclusão de personagem em sessão ativa (IR-15) 🟢:** no código legado atual, `DELETE` remove em cascata `session_participants` sem bloquear sessão ativa nem limpar `live_sessions.active_player_id` (`001_initial_schema.sql:79,90`, `character.repository.ts:152-161`); para evolução/reimplementação, bloquear a exclusão de personagens vinculados a participantes de sessões abertas, permitindo apenas após desvinculação (`releaseParticipant`) ou encerramento da sessão ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-14]).

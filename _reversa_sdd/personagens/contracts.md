@@ -9,7 +9,7 @@
 - **Content-Type:** `application/json` (limite de payload: `2mb`, `apps/server/src/app.ts:41`). 🟢
 - **Autenticação (`masterAuth`):** aplicada a todas as rotas sob `/api`. Em `AUTH_MODE=local`, injeta `req.master = { id: 'local-master-1', name: 'Mestre Local', role: 'master' }`; em `AUTH_MODE=credentials`, sempre retorna `401 UNAUTHORIZED` (`apps/server/src/middleware/master-identity.ts:18-38`). 🟢
 - **Autorização por campanha:** todas as rotas executam `campaigns.requireOwned(campaignId, req.master!.id)` antes de validar o corpo; campanha inexistente ou de outro Mestre responde `404 NOT_FOUND` (`Campanha não encontrada.`) (`character.routes.ts:15,27,39`). 🟢
-- **Envelope de erro padrão (`errorHandler`):** `apps/server/src/utils/errors.ts:17-68` 🟢
+- **Envelope de erro padrão (`errorHandler`):** `apps/server/src/utils/errors.ts:17-69` 🟢
   ```json
   {
     "error": {
@@ -72,8 +72,8 @@
   }
   ```
   > Notas confirmadas:
-  > - `hp <= maxHp` **não** é validado (`IR-17`, `schemas.ts:108-115`). 🟡
-  > - `posX`/`posY` **não** são validados contra o grid do cenário ativo nem contra colisão (`ACH-08`, todos nascem em `(1,1)` se omitidos). 🟡
+  > - `hp <= maxHp` **não** é validado (`IR-17`, `schemas.ts:108-115`, `character.repository.ts:62-98`). 🟢
+  > - `posX`/`posY` **não** são validados contra o grid do cenário ativo nem contra colisão (`ACH-08`, todos nascem em `(1,1)` se omitidos, `schemas.ts:130-131`, `character.repository.ts:91-92`). 🟢
 - **Efeitos colaterais:** insere em `characters`, atualiza `campaigns.updated_at` e dispara `onCharacterChanged(campaignId)` → broadcast na sessão ativa (se existir). 🟢
 - **Resposta `201 Created`:**
   ```json
@@ -93,23 +93,23 @@
   ```json
   {
     "name": "string (trim, 2..50, opcional)",
-    "archetype": "string (trim, 2..50, opcional — ATENÇÃO ACH-06)",
-    "spriteId": "string (>=1, opcional — ATENÇÃO ACH-06)",
+    "archetype": "string (trim, 2..50, opcional)",
+    "spriteId": "string (>=1, opcional)",
     "attributes": {
-      "hp": "int 0..999",
-      "maxHp": "int 1..999",
-      "strength": "int 1..30",
-      "agility": "int 1..30",
-      "intelligence": "int 1..30",
-      "charisma": "int 1..30"
+      "hp": "int 0..999 (ATENÇÃO ACH-06: padrão 20 se omitido dentro de attributes)",
+      "maxHp": "int 1..999 (ATENÇÃO ACH-06: padrão 20 se omitido dentro de attributes)",
+      "strength": "int 1..30 (ATENÇÃO ACH-06: padrão 10 se omitido dentro de attributes)",
+      "agility": "int 1..30 (ATENÇÃO ACH-06: padrão 10 se omitido dentro de attributes)",
+      "intelligence": "int 1..30 (ATENÇÃO ACH-06: padrão 10 se omitido dentro de attributes)",
+      "charisma": "int 1..30 (ATENÇÃO ACH-06: padrão 10 se omitido dentro de attributes)"
     },
-    "notes": "string (<=1000, opcional — ATENÇÃO ACH-06)",
-    "posX": "int >=0 (opcional — ATENÇÃO ACH-06)",
-    "posY": "int >=0 (opcional — ATENÇÃO ACH-06)"
+    "notes": "string (<=1000, opcional)",
+    "posX": "int >=0 (opcional)",
+    "posY": "int >=0 (opcional)"
   }
   ```
-  > **Atenção — Comportamento legado com defeito (`ACH-06` / `IR-18`):** como `UpdateCharacterSchema = CreateCharacterSchema.partial()`, o `parse()` do Zod reaplica os `.default(...)` para qualquer campo omitido (`archetype='Aventureiro'`, `spriteId='hero-knight'`, `attributes` padrão, `notes=''`, `posX=1`, `posY=1`). Por isso, chamadas `PATCH` parciais atualmente **sobrescrevem** campos não enviados no banco apesar do merge raso em `CharacterRepository.update`. 🟡
-  > **Outras notas:** `hp <= maxHp` não é validado (`IR-17`) e `posX`/`posY` não são validados contra o grid do cenário (`ACH-08`). 🟡
+  > **Atenção — Comportamento legado com defeito em `attributes` (`ACH-06` / `IR-18`):** em Zod `^3.24.2`, campos de nível raiz omitidos em `UpdateCharacterSchema = CreateCharacterSchema.partial()` retornam `undefined` e são preservados por `CharacterRepository.update`. **Porém**, quando o objeto `attributes` é enviado parcialmente (ex.: `{ "attributes": { "hp": 5 } }`), `CharacterAttributesSchema` preenche os subcampos omitidos com os valores padrão (`maxHp=20`, demais `10`), sobrescrevendo os atributos anteriores no banco apesar do merge raso em `character.repository.ts:119-121` (`packages/shared/src/schemas.ts:108-115,134`). 🟢
+  > **Outras notas:** `hp <= maxHp` não é validado (`IR-17`, `schemas.ts:108-115`) e `posX`/`posY` não são validados contra o grid do cenário (`ACH-08`, `character.repository.ts:135-136`). 🟢
 - **Efeitos colaterais:** atualiza `characters`, atualiza `campaigns.updated_at` e dispara `onCharacterChanged(campaignId)` → broadcast na sessão ativa (se existir). 🟢
 - **Resposta `200 OK`:**
   ```json
@@ -129,7 +129,7 @@
   - Remove o personagem de `characters`. 🟢
   - Remove automaticamente qualquer registro vinculado em `session_participants` via `ON DELETE CASCADE` (`IR-15`), invalidando o `playerToken` do jogador. 🟢
   - Atualiza `campaigns.updated_at` e dispara `onCharacterChanged(campaignId)` → broadcast na sessão ativa (se existir). 🟢
-  - Não limpa `live_sessions.active_player_id` caso o participante removido estivesse com o turno ativo (🔴 lacuna documentada em `design.md`).
+  - No código legado atual, não limpa `live_sessions.active_player_id` caso o participante removido estivesse com o turno ativo; decisão validada para evolução/reimplementação: bloquear a exclusão de personagens vinculados a participantes de sessões abertas, permitindo apenas após desvinculação (`releaseParticipant`) ou encerramento da sessão ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-14]). 🟢
 - **Resposta `200 OK`:**
   ```json
   {

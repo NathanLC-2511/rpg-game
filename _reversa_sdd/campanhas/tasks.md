@@ -65,7 +65,7 @@
 
 ## Tarefas de Migração de Dados (se aplicável)
 
-- [ ] TM-01, Criar tabelas `campaigns`, `story_milestones` e `campaign_memory` com índices `idx_campaigns_owner` e `idx_milestones_campaign` (`apps/server/src/db/migrations/001_initial_schema.sql:15-44,107-116`)
+- [ ] TM-01, Criar tabelas `campaigns`, `story_milestones` e `campaign_memory` com índices `idx_campaigns_owner_status` e `idx_milestones_campaign_order` (`apps/server/src/db/migrations/001_initial_schema.sql:15-44,110-111`)
 - [ ] TM-02, Garantir integridade de `campaign_memory` para eventuais campanhas importadas sem linha correspondente (coberto defensivamente por `INSERT OR IGNORE` em `getMemory`)
 
 ## Ordem Sugerida
@@ -77,7 +77,9 @@
 5. **TT-01..TT-06** — validação de regressão sobre todas as rotas e regras de negócio.
 6. **T-08** — apenas após definição de escopo (preservar legado vs. endurecer integridade).
 
-## Lacunas Pendentes (🔴)
+## Decisões Validadas pelo Stakeholder (🟢)
 
-- **Restauração de snapshot (ACH-05):** definir se `campaigns.snapshot_json` deve ganhar endpoint/fluxo de restauração (revertendo `milestones`, `memory`, `characters` e posições) ou permanecer apenas como histórico/auditoria.
-- **Privacidade em `GET /context`:** definir se `memory.privateNotes` pode ser enviado a provedores de IA em nuvem (feature 002) ou deve ser opt-in / filtrado antes do envio externo.
+> Nenhuma lacuna pendente nesta unit após validação humana em 2026-12-04.
+
+- **Restauração de snapshot (ACH-05) 🟢:** no código legado atual, `campaigns.snapshot_json` é apenas gravado (`campaign.repository.ts:179-199`); para evolução/reimplementação, implementar restauração efetiva do snapshot acionada explicitamente pelo Mestre (nunca automaticamente), validando versão e estrutura antes de restaurar, executando a operação em transação e preservando o estado anterior para recuperação ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-11]).
+- **Privacidade e evolução de `GET /context` (Feature 002) 🟢:** no código legado atual, `GET /campaigns/:campaignId/context` inclui `memory.privateNotes` incondicionalmente (`campaign.routes.ts:124`); para evolução/reimplementação, exigir opt-in explícito para enviar `memory.privateNotes` a provedores de IA em nuvem (não compartilhar informações privadas por padrão) e implementar orçamento de tokens, sumarização automática e inclusão de `recentEvents` da sessão ao vivo no `CampaignContextPayload` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-12]).

@@ -22,7 +22,7 @@
 
 - [ ] T-02, Implementar schemas Zod e tipo `Scenario2D` (`CreateScenarioSchema`, `UpdateScenarioSchema` e sub-schemas de camadas/spawns)
   - Origem no legado: `packages/shared/src/schemas.ts:4-6,62-106,183-191,232-245`
-  - Critério de pronto: `CreateScenarioSchema` valida nome `2..100`, modos `tilemap|image_grid`, grid `6..40 × 6..30` (defaults `16 × 12`), tema `'tavern'`, `layers` e `spawnPoints` padrão; registrar decisão sobre remover defaults em `UpdateScenarioSchema` (ver T-08 / ACH-06).
+  - Critério de pronto: `CreateScenarioSchema` valida nome `2..100`, modos `tilemap|image_grid`, grid `6..40 × 6..30` (defaults `16 × 12`), tema `'tavern'`, `layers` e `spawnPoints` padrão; registrar decisão sobre tornar `layers` parcial sem defaults em `UpdateScenarioSchema` (ver T-08 / ACH-06).
   - Confiança: 🟢
 
 - [ ] T-03, Implementar mapeador `mapScenario` e consultas `listByCampaign` / `findById` em `ScenarioRepository`
@@ -50,16 +50,16 @@
   - Critério de pronto: `ScenarioRepository` e `LocalAssetStorage` são instanciados em `createServerApp` e injetados em `createScenarioRoutes` atrás de `masterAuth` e antes de `errorHandler`.
   - Confiança: 🟢
 
-- [ ] T-08, Avaliar correção dos defeitos identificados no legado: `UpdateScenarioSchema` com defaults (ACH-06), validação de largura/redimensionamento de `ground` (ACH-09) e limpeza de `live_sessions.active_scenario_id` na exclusão (ACH-09)
-  - Origem no legado: `packages/shared/src/schemas.ts:90-106`, `apps/server/src/modules/scenarios/scenario.repository.ts:85-88,156-191`
-  - Critério de pronto: conforme decisão de produto/migração, preservar comportamento legado ou (a) declarar `UpdateScenarioSchema` sem `.default()` nos campos opcionais, (b) validar `ground.length === gridHeight` e cada linha `=== gridWidth`, e (c) limpar ou proteger `live_sessions.active_scenario_id` ao excluir cenário.
-  - Confiança: 🟡
+- [ ] T-08, Corrigir defeitos identificados no legado: `PATCH` parcial profundo em `UpdateScenarioSchema.layers` (ACH-06), bloqueio de exclusão em sessão aberta e edição controlada com `onScenarioChanged`/revalidação de grid (ACH-09 — evoluções validadas)
+  - Origem no legado: `packages/shared/src/schemas.ts:83-106`, `apps/server/src/modules/scenarios/scenario.repository.ts:85-88,156-191`, `apps/server/src/app.ts:65` (no legado atual, `layers` parcial sobrescreve subcampos omitidos, `DELETE` deixa `live_sessions.active_scenario_id` órfão e `PATCH` não dispara WebSocket)
+  - Critério de pronto: (a) implementar `PATCH` parcial profundo em `layers`, preservando subcampos omitidos, removendo defaults que causem sobrescrita e validando o objeto final completo antes de salvar (incluindo consistência de `ground` com `gridWidth × gridHeight`); (b) bloquear a exclusão de cenários utilizados por sessões abertas; (c) permitir edições controladas notificando clientes via WebSocket (`onScenarioChanged`) e revalidando/reposicionando posições caso o grid seja alterado ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-13, questions.md#pergunta-15]).
+  - Confiança: 🟢
 
 ## Tarefas de Teste
 
 - [ ] TT-01, Teste do happy path de criação de cenários `tilemap` e `image_grid`, verificando geração de `ground`, `spawnPoints` padrão e promoção automática do 1º cenário em `campaigns.current_scenario_id` (`apps/server/tests/master-api.test.ts:145-178`)
 - [ ] TT-02, Teste dos casos de erro de validação: `mode: 'image_grid'` sem `backgroundImageUrl` (`400 VALIDATION_ERROR`), grid fora de `6..40 × 6..30` (`400 VALIDATION_ERROR`) e campanha inexistente ou de outro Mestre (`404 NOT_FOUND`)
-- [ ] TT-03, Teste de `PATCH /campaigns/:campaignId/scenarios/:scenarioId` cobrindo atualização completa, mudança para `image_grid` sem imagem (`400`), cenário inexistente (`404`) e regressão do comportamento de `PATCH` parcial (ACH-06)
+- [ ] TT-03, Teste de `PATCH /campaigns/:campaignId/scenarios/:scenarioId` cobrindo atualização completa, `PATCH` top-level parcial (ex.: apenas `{ name }` preservando `backgroundImageUrl` e camadas), mudança para `image_grid` sem imagem (`400`), cenário inexistente (`404`) e regressão do comportamento de `PATCH` com `layers` parcial (ACH-06)
 - [ ] TT-04, Teste de `DELETE /campaigns/:campaignId/scenarios/:scenarioId` verificando remoção da linha, limpeza de `campaigns.current_scenario_id` quando era o atual, preservação quando outro cenário era o atual, `404` para ID inexistente e efeito sobre `live_sessions.active_scenario_id` (ACH-09)
 - [ ] TT-05, Teste de normalização de `ground`: matriz com altura incorreta regenerada via `createEmptyGroundGrid` e verificação de comportamento com linhas de largura divergente
 
@@ -75,9 +75,12 @@
 3. Tarefas de `cenarios/upload-imagens/tasks.md` (`AssetStorage` / `LocalAssetStorage`) — necessárias para injetar `storage` em `createScenarioRoutes`.
 4. **T-06** e **T-07** (`createScenarioRoutes` e montagem em `app.ts`) — conectam o módulo ao HTTP e a `CampaignRepository`.
 5. **TT-01..TT-05** — cobertura automatizada de criação, edição, exclusão e casos de borda.
-6. **T-08** — somente após decisão humana sobre corrigir ou preservar ACH-06 e ACH-09.
+6. **T-08** — evoluções validadas pelo stakeholder para corrigir ACH-06 e ACH-09 (Perguntas 13 e 15), além da filtragem de `dynamicElements` ocultos em `getPublicState()` (Pergunta 2).
 
-## Lacunas Pendentes (🔴)
+## Decisões Validadas pelo Stakeholder (🟢)
 
-- **Exclusão/edição de cenário ativo em sessão (ACH-09):** definir se `DELETE` deve ser bloqueado quando `live_sessions.active_scenario_id` referencia o cenário, se deve limpar `active_scenario_id` e notificar a sala via WebSocket, ou manter o comportamento legado; definir também se `PATCH` de cenário deve emitir broadcast WebSocket (`onScenarioChanged`) para sessões ativas.
-- **Visibilidade de `dynamicElements` ocultos (ACH-02):** definir se `Scenario2D.layers.dynamicElements` com `visible: false` devem ser filtrados antes de integrar a projeção pública `PublicSessionState.activeScenario`.
+> Nenhuma lacuna pendente nesta unit após validação humana em 2026-12-04.
+
+- **Exclusão/edição de cenário ativo em sessão (ACH-09) 🟢:** no código legado atual, `DELETE` remove o cenário deixando `live_sessions.active_scenario_id` órfão e `PATCH` não notifica clientes (`scenario.repository.ts:130-191`, `app.ts:65`); para evolução/reimplementação, bloquear a exclusão de cenários utilizados por sessões abertas e permitir edições controladas notificando clientes via WebSocket (`onScenarioChanged`) e revalidando/reposicionando posições caso o grid seja alterado ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-15]).
+- **Visibilidade de `dynamicElements` ocultos (ACH-02) 🟢:** no código legado atual, `PublicSessionState.activeScenario` inclui todos os `layers.dynamicElements` e `spawnPoints` (`session-engine.ts:671-673,730`); para evolução/reimplementação, filtrar no servidor `activeScenario.layers.dynamicElements` com `visible: false`, `spawnPoints` e `dynamicOverrides.npcs` invisíveis em `SessionEngine.getPublicState()`, mantendo os dados completos apenas em `MasterSessionState` ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-2]).
+- **`PATCH` parcial profundo em `UpdateScenarioSchema.layers` (ACH-06 / IR-18) 🟢:** no código legado atual, enviar `layers` parcial sobrescreve subcampos omitidos com defaults vazios (`schemas.ts:83-106`, `scenario.repository.ts:169`); para evolução/reimplementação, implementar `PATCH` parcial profundo em `layers`, preservando os subcampos omitidos, removendo defaults que causem sobrescrita e validando o objeto final completo antes de salvar ([Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-13]).

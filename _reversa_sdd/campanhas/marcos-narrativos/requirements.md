@@ -24,7 +24,7 @@ Gerencia a sequência ordenada de etapas narrativas obrigatórias (`StoryMilesto
 - **Reordenação com anexação de omitidos:** `orderedIds` exige ao menos 1 ID (`min(1)`). Todos os IDs devem pertencer à campanha — caso contrário responde `400 VALIDATION_ERROR` antes de alterar o banco. Os IDs informados recebem índices `0..n-1`; marcos da campanha ausentes de `orderedIds` são anexados ao final na sua ordem anterior (`campaign.repository.ts:306-335`). 🟢
 - **Exclusão sem reindexação:** `deleteMilestone` remove a linha sem compactar `order_index` dos marcos restantes; se `changes === 0`, responde `404 NOT_FOUND` (`Marco narrativo não encontrado.`) (`campaign.repository.ts:337-346`). 🟢
 - **Ordem não imposta na conclusão:** nenhuma regra impede concluir um marco posterior antes de concluir marcos anteriores (a ordenação é guia visual/narrativo) (`campaign.repository.ts:265-304`). 🟢
-- **Zero marcos permitido (RN-02 parcial):** a exclusão do último marco ou manutenção de lista vazia não é bloqueada (`campaign.repository.ts:337-346`). 🟡
+- **Zero marcos permitido (RN-02 parcial):** a criação de campanha, o início de sessão e a exclusão do último marco não bloqueiam listas vazias (`campaign.repository.ts:117-139,337-346`, `session-engine.ts:188-221`). 🟢
 - **Sigilo na sessão ao vivo (RN-06):** marcos nunca são expostos em `PublicSessionState`; aparecem apenas em `MasterSessionState` e `CampaignDetail` / `CampaignContextPayload` (`session-engine.ts:668-750`). 🟢
 
 ## Requisitos Funcionais
@@ -42,7 +42,7 @@ Gerencia a sequência ordenada de etapas narrativas obrigatórias (`StoryMilesto
 |------|--------------------|---------------------|-----------|
 | Integridade | Reordenação de múltiplos marcos ocorre sob transação explícita `BEGIN / COMMIT / ROLLBACK`, impedindo estados parcialmente reindexados | `apps/server/src/modules/campaigns/campaign.repository.ts:315-332` | 🟢 |
 | Segurança | Autorização de posse da campanha aplicada em todas as 4 rotas de marcos via `masterAuth` + `requireOwned` | `apps/server/src/modules/campaigns/campaign.routes.ts:154-195` | 🟢 |
-| Integridade | Exclusão de campanha propaga remoção dos marcos via `ON DELETE CASCADE` e índice composto `(campaign_id, order_index)` acelera ordenação | `apps/server/src/db/migrations/001_initial_schema.sql:31,108` | 🟢 |
+| Integridade | Exclusão de campanha propaga remoção dos marcos via `ON DELETE CASCADE` e índice composto `(campaign_id, order_index)` acelera ordenação | `apps/server/src/db/migrations/001_initial_schema.sql:31,111` | 🟢 |
 
 > Inferido a partir do código. Validar com equipe de operações.
 
@@ -99,5 +99,5 @@ Então a API responde 404 com código NOT_FOUND
 | `apps/server/src/modules/campaigns/campaign.repository.ts` | `mapMilestone`, `listMilestones`, `createMilestone`, `updateMilestone`, `reorderMilestones`, `deleteMilestone` | 🟢 |
 | `apps/server/src/modules/campaigns/campaign.routes.ts` | Rotas `POST/PUT/PATCH/DELETE /campaigns/:campaignId/milestones*` | 🟢 |
 | `packages/shared/src/schemas.ts` | `CreateMilestoneSchema`, `UpdateMilestoneSchema`, `ReorderMilestonesSchema`, `StoryMilestone` | 🟢 |
-| `apps/server/src/db/migrations/001_initial_schema.sql` | Tabela `story_milestones` e índice `idx_milestones_campaign` | 🟢 |
+| `apps/server/src/db/migrations/001_initial_schema.sql` | Tabela `story_milestones` e índice `idx_milestones_campaign_order` (`L29-L37,L111`) | 🟢 |
 | `apps/server/tests/master-api.test.ts` | Testes de criação, conclusão e reordenação de marcos | 🟢 |

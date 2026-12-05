@@ -21,7 +21,16 @@
 
 ## Histórico de re-extrações
 
-> *(Vazio — será preenchido automaticamente quando `/reversa` for executado sobre o código criado.)*
+### Re-extração 2026-12-04 22:55
+
+| ID | Veredito | Observação |
+|----|----------|------------|
+| W001 | 🟡 amarelo | Isolamento por `owner_id` e marcos ordenados preservados em `_reversa_sdd/campanhas/requirements.md` e `_reversa_sdd/domain.md`, porém o código atual permite 0 marcos (`RN-02` parcial) e `snapshot_json` ainda é apenas gravado sem restauração (`ACH-05`, restauração validada em `questions.md#pergunta-11`); aguarda julgamento humano. |
+| W002 | 🟢 verde | Cenários 2D híbridos (`tilemap`/`image_grid` com upload ≤ 5 MB) e contrato `GET /api/campaigns/:id/context` com `CampaignMemory` preservados em `_reversa_sdd/cenarios/requirements.md`, `_reversa_sdd/cenarios/upload-imagens/requirements.md` e `_reversa_sdd/campanhas/memoria-e-contexto-ia/requirements.md`. |
+| W003 | 🟢 verde | Início em `LOCKED_NARRATION`, rejeição `ACTION_LOCKED`, rolagem de dados via `crypto.randomInt` e auto-lock por desconexão do Mestre (> 10 s) preservados em `_reversa_sdd/sessoes/controle-de-turnos/requirements.md`, `_reversa_sdd/sessoes/tabuleiro-e-dados/requirements.md` e `_reversa_sdd/domain.md`. |
+| W004 | 🟡 amarelo | A função real chama-se `getPublicState` (`session-engine.ts:668`, não `toPublicSessionState`). Embora filtre 100% de `privateNotes` e `loreSummary` no payload de `session:<id>:public`, foram detectadas lacunas colaterais de sigilo (`ACH-01` handshake `HOST_MASTER` sem auth e `ACH-02`/`ACH-15` elementos/NPCs ocultos no estado público, já endereçadas em `questions.md#pergunta-1` e `#pergunta-2`); aguarda julgamento humano. |
+
+> *(Primeira re-extração completa `/reversa` sobre o código entregue na feature `001-painel-do-mestre`.)*
 
 ## Arquivadas
 

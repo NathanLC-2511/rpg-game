@@ -6,6 +6,7 @@ export const TilesetThemeSchema = z.enum(['tavern', 'forest', 'dungeon', 'custom
 export const AtmosphereSchema = z.enum(['default', 'night', 'fog', 'tension']);
 export const ControlModeSchema = z.enum(['LOCKED_NARRATION', 'PLAYER_TURN', 'FREE_EXPLORATION']);
 export const DiceTypeSchema = z.enum(['D4', 'D6', 'D8', 'D10', 'D12', 'D20']);
+export const MasterDiceTypeSchema = z.enum(['D4', 'D6', 'D8', 'D10', 'D12', 'D20', 'D100']);
 export const MoveDirectionSchema = z.enum(['up', 'down', 'left', 'right']);
 export const ConnectionStatusSchema = z.enum(['online', 'disconnected']);
 
@@ -16,6 +17,11 @@ export const DICE_SIDES: Record<z.infer<typeof DiceTypeSchema>, number> = {
   D10: 10,
   D12: 12,
   D20: 20
+};
+
+export const ALL_DICE_SIDES: Record<z.infer<typeof MasterDiceTypeSchema>, number> = {
+  ...DICE_SIDES,
+  D100: 100
 };
 
 export const CreateCampaignSchema = z.object({
@@ -179,12 +185,19 @@ export const PlayerRollDiceSchema = z.object({
   diceType: DiceTypeSchema
 });
 
+export const MasterRollDiceSchema = z.object({
+  diceType: MasterDiceTypeSchema,
+  count: z.number().int().min(1).max(20).optional().default(1),
+  modifier: z.number().int().min(-20).max(20).optional().default(0)
+});
+
 export type CampaignStatus = z.infer<typeof CampaignStatusSchema>;
 export type ScenarioMode = z.infer<typeof ScenarioModeSchema>;
 export type TilesetTheme = z.infer<typeof TilesetThemeSchema>;
 export type Atmosphere = z.infer<typeof AtmosphereSchema>;
 export type ControlMode = z.infer<typeof ControlModeSchema>;
 export type DiceType = z.infer<typeof DiceTypeSchema>;
+export type MasterDiceType = z.infer<typeof MasterDiceTypeSchema>;
 export type MoveDirection = z.infer<typeof MoveDirectionSchema>;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
 export type ScenarioLayers = z.infer<typeof ScenarioLayersSchema>;
@@ -271,9 +284,14 @@ export interface PublicParticipant {
 
 export interface DiceRollEvent {
   id: string;
+  actorRole?: 'HOST_MASTER' | 'PLAYER';
   characterId: string;
   characterName: string;
-  diceType: DiceType;
+  diceType: MasterDiceType;
+  count?: number;
+  modifier?: number;
+  rolls?: number[];
+  formula?: string;
   result: number;
   timestamp: string;
 }

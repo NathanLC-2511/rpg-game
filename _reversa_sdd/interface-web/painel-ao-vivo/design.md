@@ -10,6 +10,7 @@
 | Símbolo | Assinatura | Retorno | Observação |
 |---------|-----------|---------|------------|
 | `LiveSessionPage` | `{ sessionId: string; campaignId: string; onExitSession: () => void }` | `JSX.Element` | Página raiz da visão `'live'` em `App.tsx:14-22` (`LiveSessionPage.tsx:29-37`). |
+| `QuickDiceRoller` | `{ maxHistory?: number; className?: string }` | `JSX.Element` | Campo próprio isolado na coluna lateral direita de `LiveSessionPage` (`key={sessionId}`) com abas `Mesa` e `Histórico`, grade 4+3 (`DiceIcon`), controles `Nd`/`±M` e overlay central de resultado (`QuickDiceRoller.tsx`, `DiceIcon.tsx`, `quickDice.ts`). |
 | `createMasterSocket` | `(sessionId: string)` | `Socket` | Cria cliente Socket.IO em `io('/session', { auth: { role: 'HOST_MASTER', sessionId }, reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 5000 })` (`socket.ts:3-13`). |
 
 ### Protocolo Socket.IO (Namespace `/session`) 🟢
@@ -94,6 +95,7 @@
 | Inclusão de simulador local de entrada de personagens (`addTestParticipant`) diretamente no painel do Mestre para viabilizar testes de turno antes da construção do cliente mobile (ACH-10) | `apps/web/src/pages/LiveSessionPage.tsx:106-113,540-560` | 🟢 |
 | Reutilização de `PixelMapCanvas` com `showHiddenForMaster={true}` fixo para o Mestre | `apps/web/src/pages/LiveSessionPage.tsx:254-276` | 🟢 |
 | Heartbeat explícito a cada 3 s no cliente (`master:heartbeat`), embora o servidor arme o timer apenas em `disconnect` | `apps/web/src/pages/LiveSessionPage.tsx:64-66`, `apps/server/src/modules/sessions/session.gateway.ts:224-227,270-276` | 🟢 |
+| **Campo próprio de rolador de dados na lateral da Sessão Ao Vivo:** painel isolado em coluna lateral dedicada (`xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)_minmax(290px,330px)]`), desacoplado de Socket.IO, com abas `Mesa` (grade 4+3 de poliedros SVG para `d4..d100`, controles `1d`/`+0` e overlay central de resultado, sem animação 3D pesada) e `Histórico` (separado da tela principal), usando `crypto.getRandomValues()` (com *rejection sampling* e fallback `Math.random()`) | `apps/web/src/components/QuickDiceRoller.tsx`, `apps/web/src/components/DiceIcon.tsx`, `apps/web/src/utils/quickDice.ts`, `apps/web/src/pages/LiveSessionPage.tsx:210,583-586` (`questions.md#observacao-1`) | 🟢 |
 
 ## Estado Interno
 
@@ -129,3 +131,4 @@ Estados React em `LiveSessionPage` (`LiveSessionPage.tsx:38-46`): 🟢
 - 🟢 **Empilhamento de tokens na mesma célula e falta de cancelamento de seleção (`LiveSessionPage.tsx:261-275`):** `state.tokens.find(...)` seleciona sempre o primeiro token da célula (problemático com spawn padrão `(1,1)` duplicado, ACH-08) e não há botão/tecla para limpar `selectedToken`.
 - 🟢 **Status inicial `connected = true` antes do `connect` (`LiveSessionPage.tsx:40`):** `useState(true)` inicia como conectado antes do evento `connect` do Socket.IO.
 - 🟢 **Sem testes automatizados no frontend no legado (`apps/web/package.json:6-11`):** **decisão validada para evolução/reimplementação:** adotar Vitest + React Testing Library para `apps/web` (cobertura mínima de 60% priorizando branches críticos, incluindo conexão/reconexão de sessões) e Playwright para E2E (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-19]`).
+- 🟢 **Campo próprio de rolador de dados na lateral da Sessão Ao Vivo (`QuickDiceRoller.tsx`):** implementado como painel isolado na coluna lateral direita da `LiveSessionPage` (aproveitando melhor o espaço horizontal) com abas `Mesa` e `Histórico` separadas, grade 4+3 com SVGs poliédricos (`d4..d100`), controles `1d`/`+0`, overlay central de resultado via `crypto.getRandomValues()` (fallback `Math.random()`), histórico em memória restrito à aba `Histórico`, sem animação 3D pesada e sem alterar o contrato autoritativo server-side de `player:roll_dice`; na futura visão mobile dos jogadores, o mesmo campo será oferecido em uma aba própria (`[Validado pelo stakeholder em 2026-12-04 — questions.md#observacao-1]`).

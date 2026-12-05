@@ -125,5 +125,37 @@ test('SessionEngine: máquina de estados autoritativa, colisões, dados no servi
   assert.equal(masterState.privateNotes, 'O rei é um dragão disfarçado!');
   assert.ok(sc1.id);
 
+  // 6. Rolagem pública do Mestre (D4..D100, múltiplos dados, modificador, auditoria e bloqueio em sessão fechada)
+  const masterRoll = engine.handleMasterRollDice(session.id, 'D100', 2, 5);
+  assert.equal(masterRoll.ok, true);
+  assert.ok(masterRoll.roll);
+  assert.equal(masterRoll.roll.actorRole, 'HOST_MASTER');
+  assert.equal(masterRoll.roll.characterId, 'HOST_MASTER');
+  assert.equal(masterRoll.roll.characterName, 'Mestre');
+  assert.equal(masterRoll.roll.diceType, 'D100');
+  assert.equal(masterRoll.roll.count, 2);
+  assert.equal(masterRoll.roll.modifier, 5);
+  assert.equal(masterRoll.roll.formula, '2d100+5');
+  assert.equal(masterRoll.roll.rolls?.length, 2);
+  const sumRolls = (masterRoll.roll.rolls || []).reduce((acc, v) => acc + v, 0);
+  assert.equal(masterRoll.roll.result, sumRolls + 5);
+  for (const val of masterRoll.roll.rolls || []) {
+    assert.ok(val >= 1 && val <= 100);
+  }
+
+  const stateAfterMasterRoll = engine.getMasterState(session.id);
+  assert.equal(stateAfterMasterRoll.lastDiceRoll?.id, masterRoll.roll.id);
+  assert.ok(
+    stateAfterMasterRoll.recentEvents.some(
+      (ev) => ev.type === 'DICE_ROLL' && ev.actorRole === 'HOST_MASTER' && ev.payload.formula === '2d100+5'
+    )
+  );
+
+  // Encerrar sessão e confirmar bloqueio SESSION_CLOSED para handleMasterRollDice
+  engine.closeSession(session.id, 'local-master-1');
+  const closedRoll = engine.handleMasterRollDice(session.id, 'D20', 1, 0);
+  assert.equal(closedRoll.ok, false);
+  assert.equal(closedRoll.code, 'SESSION_CLOSED');
+
   db.close();
 });

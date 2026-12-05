@@ -363,6 +363,7 @@ E (lacuna 🔴 ACH-10) atualmente não existe tela mobile na SPA para o jogador 
   1. **`ACH-10`:** Não existe interface web do jogador para disparar `player:roll_dice`. 🔴
   2. **`ACH-11`:** Após uma rolagem bem-sucedida, `session_participants.requested_dice` **não é limpo automaticamente**, permitindo que o jogador repita a rolagem do mesmo dado indefinidamente até nova ação do Mestre (`session-engine.ts:599-627`). 🔴
   3. **Listener ausente no painel do Mestre:** `LiveSessionPage` não registra listener para `session:dice_rolled`, exibindo `lastDiceRoll` apenas a partir do `session:master_state` subsequente (`LiveSessionPage.tsx:59-62,427-432`). 🟢
+  4. **Diretriz complementar de evolução (campo próprio de dados — lateral do Mestre e aba própria do Jogador):** além da rolagem autoritativa server-side dos jogadores (`D4..D20`), foi validado um **campo próprio de dados (`d4`, `d6`, `d8`, `d10`, `d12`, `d20`, `d100`)** com abas separadas **`Mesa`** (grade 4+3 de ícones SVG poliédricos, controles `1d`/`+0` e overlay central de resultado sem animação 3D pesada) e **`Histórico`** (oculto da tela principal de rolagem), usando `crypto.getRandomValues()` (ou `Math.random()` como fallback). Na visão do Mestre, já está implementado na **lateral direita** de `LiveSessionPage`; na visão dos jogadores (`/join/:roomCode`), será disponibilizado em uma **aba própria** (`[Validado pelo stakeholder em 2026-12-04 — questions.md#observacao-1]`). 🟢
 - **Units SDD relacionadas:** `sessoes/tabuleiro-e-dados/`, `interface-web/painel-ao-vivo/`
 
 ### Critérios de Aceitação

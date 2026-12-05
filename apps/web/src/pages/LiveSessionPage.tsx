@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   type Atmosphere,
   type CampaignDetail,
+  type DiceRollEvent,
   type DiceType,
   type MasterSessionState
 } from '@rpg-game/shared';
@@ -25,6 +26,13 @@ import type { Socket } from 'socket.io-client';
 import { masterApi } from '../api/client';
 import { createMasterSocket } from '../api/socket';
 import { PixelMapCanvas } from '../components/PixelMapCanvas';
+import { QuickDiceRoller, type PublicMasterRollRequest } from '../components/QuickDiceRoller';
+import {
+  appendRollHistory,
+  diceRollEventToQuickRoll,
+  toServerDiceType,
+  type QuickDiceRoll
+} from '../utils/quickDice';
 
 interface LiveSessionPageProps {
   sessionId: string;
@@ -43,6 +51,7 @@ export function LiveSessionPage({ sessionId, campaignId, onExitSession }: LiveSe
   const [npcName, setNpcName] = useState('');
   const [closing, setClosing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [sessionRolls, setSessionRolls] = useState<QuickDiceRoll[]>([]);
   const socketRef = useRef<Socket | null>(null);
 
   function notify(msg: string) {
@@ -53,12 +62,17 @@ export function LiveSessionPage({ sessionId, campaignId, onExitSession }: LiveSe
   useEffect(() => {
     void masterApi.getCampaign(campaignId).then((res) => setCampaign(res.campaign));
 
+    setSessionRolls([]);
     const socket = createMasterSocket(sessionId);
     socketRef.current = socket;
 
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
     socket.on('session:master_state', (next: MasterSessionState) => setState(next));
+    socket.on('session:dice_rolled', (rollEvent: DiceRollEvent) => {
+      const converted = diceRollEventToQuickRoll(rollEvent);
+      setSessionRolls((prev) => appendRollHistory(prev, converted));
+    });
     socket.on('session:closed', () => onExitSession());
 
     const hb = setInterval(() => {
@@ -78,6 +92,43 @@ export function LiveSessionPage({ sessionId, campaignId, onExitSession }: LiveSe
       } else if (successMsg) {
         notify(successMsg);
       }
+    });
+  }
+
+  function handlePublicMasterRoll(request: PublicMasterRollRequest): Promise<QuickDiceRoll | null> {
+    const socket = socketRef.current;
+    if (!socket || !socket.connected) {
+      return Promise.reject(new Error('Sem conexão com o servidor para rolagem pública.'));
+    }
+
+    return new Promise<QuickDiceRoll | null>((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('Tempo limite excedido ao enviar rolagem pública.'));
+      }, 5000);
+
+      socket.emit(
+        'master:roll_dice',
+        {
+          diceType: toServerDiceType(request.dice),
+          count: request.count,
+          modifier: request.modifier
+        },
+        (ack: { ok: boolean; roll?: DiceRollEvent; error?: { message: string } }) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (!ack?.ok || !ack.roll) {
+            reject(new Error(ack?.error?.message || 'Não foi possível publicar a rolagem na mesa.'));
+            return;
+          }
+          const converted = diceRollEventToQuickRoll(ack.roll);
+          setSessionRolls((prev) => appendRollHistory(prev, converted));
+          resolve(converted);
+        }
+      );
     });
   }
 
@@ -163,7 +214,7 @@ export function LiveSessionPage({ sessionId, campaignId, onExitSession }: LiveSe
 
       {/* Barra Superior de Comando */}
       <header className="border-b border-stone-800 bg-stone-900/90 px-6 py-4">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">Sessão Ao Vivo</p>
@@ -203,16 +254,16 @@ export function LiveSessionPage({ sessionId, campaignId, onExitSession }: LiveSe
       </header>
 
       {feedback && (
-        <div className="mx-auto mt-4 max-w-7xl px-6">
+        <div className="mx-auto mt-4 max-w-[1600px] px-6">
           <div className="rounded-xl border border-amber-700/50 bg-amber-950/50 px-4 py-2.5 text-sm text-amber-200">
             {feedback}
           </div>
         </div>
       )}
 
-      <main className="mx-auto mt-6 grid max-w-7xl gap-6 px-6 lg:grid-cols-12">
+      <main className="mx-auto mt-6 grid max-w-[1600px] gap-6 px-6 lg:grid-cols-12 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)_minmax(290px,330px)]">
         {/* COLUNA ESQUERDA: Preview 2D + Troca Dinâmica de Cenário */}
-        <section className="space-y-4 lg:col-span-7">
+        <section className="space-y-4 lg:col-span-7 xl:col-span-1">
           <div className="rounded-2xl border border-stone-800 bg-stone-900/80 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-stone-100">
@@ -373,8 +424,8 @@ export function LiveSessionPage({ sessionId, campaignId, onExitSession }: LiveSe
           </div>
         </section>
 
-        {/* COLUNA DIREITA: Controles de 1 Clique de Turno & Participantes */}
-        <section className="space-y-4 lg:col-span-5">
+        {/* COLUNA CENTRAL: Controles de 1 Clique de Turno & Participantes */}
+        <section className="space-y-4 lg:col-span-5 xl:col-span-1">
           <div className="rounded-2xl border border-stone-800 bg-stone-900/90 p-5">
             <h2 className="mb-3 text-sm font-bold text-stone-100">Controle de Narração e Turnos</h2>
             <div className="grid grid-cols-2 gap-3">
@@ -427,7 +478,8 @@ export function LiveSessionPage({ sessionId, campaignId, onExitSession }: LiveSe
               {state.lastDiceRoll && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-1 text-xs font-bold text-amber-300">
                   <Dices className="h-3.5 w-3.5" />
-                  {state.lastDiceRoll.characterName}: {state.lastDiceRoll.diceType} → {state.lastDiceRoll.result}
+                  {state.lastDiceRoll.characterName}: {state.lastDiceRoll.formula || state.lastDiceRoll.diceType} →{' '}
+                  {state.lastDiceRoll.result}
                 </span>
               )}
             </div>
@@ -584,6 +636,17 @@ export function LiveSessionPage({ sessionId, campaignId, onExitSession }: LiveSe
             </div>
           </div>
         </section>
+
+        {/* COLUNA LATERAL DIREITA: Campo próprio de Dados */}
+        <aside className="lg:col-span-12 xl:col-span-1 xl:sticky xl:top-6 xl:self-start">
+          <QuickDiceRoller
+            key={sessionId}
+            mode="master"
+            externalRolls={sessionRolls}
+            onClearExternalRolls={() => setSessionRolls([])}
+            onPublicRoll={handlePublicMasterRoll}
+          />
+        </aside>
       </main>
     </div>
   );

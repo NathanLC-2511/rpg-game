@@ -119,7 +119,7 @@
 
 ## 8. Design e Interface
 
-**Componentes afetados:** 🟡 Tela de Entrada na Sala (Mobile), Barra de Status do Turno, Controle Direcional (D-pad 4 direções), Painel de Rolagem de Dados, Cartão/Gaveta de Ficha do Personagem.
+**Componentes afetados:** 🟡 Tela de Entrada na Sala (Mobile), Barra de Status do Turno, Controle Direcional (D-pad 4 direções), **Aba Própria de Dados** (com abas internas `Mesa` — grade 4+3 de ícones SVG poliédricos `d4..d100`, controles `1d`/`+0` e overlay central de resultado sem animação 3D pesada — e `Histórico` separado da tela principal, conforme `questions.md#observacao-1` validada em 2026-12-04), Cartão/Gaveta de Ficha do Personagem.
 
 **Comportamento esperado:**
 🟡 A interface segue estética alinhada ao pixel art com alto contraste. Quando bloqueada pelo Mestre, os botões de movimento e dados ficam visualmente escurecidos com ícone de cadeado, deixando impossível confundir estado travado com liberado. Quando o turno é liberado, opcionalmente aciona feedback leve (vibração curta se suportado pelo dispositivo).

@@ -1,0 +1,11 @@
+{"ts":"2026-12-04T23:47:45-03:00","action":"T001","status":"done","files":["packages/shared/src/schemas.ts"]}
+{"ts":"2026-12-04T23:48:25-03:00","action":"T002","status":"done","files":["apps/server/tests/session-engine.test.ts"]}
+{"ts":"2026-12-04T23:48:25-03:00","action":"T003","status":"done","files":["apps/server/tests/realtime-session.test.ts"]}
+{"ts":"2026-12-04T23:48:25-03:00","action":"T004","status":"done","files":["apps/web/tests/quick-dice.test.ts"]}
+{"ts":"2026-12-04T23:49:10-03:00","action":"T005","status":"done","files":["apps/server/src/modules/sessions/session-engine.ts"]}
+{"ts":"2026-12-04T23:49:10-03:00","action":"T006","status":"done","files":["apps/web/src/utils/quickDice.ts"]}
+{"ts":"2026-12-04T23:50:00-03:00","action":"T007","status":"done","files":["apps/web/src/components/QuickDiceRoller.tsx"]}
+{"ts":"2026-12-04T23:50:45-03:00","action":"T008","status":"done","files":["apps/server/src/modules/sessions/session.gateway.ts"]}
+{"ts":"2026-12-04T23:50:45-03:00","action":"T009","status":"done","files":["apps/web/src/pages/LiveSessionPage.tsx"]}
+{"ts":"2026-12-04T23:51:30-03:00","action":"T010","status":"done","files":["apps/server/src/modules/sessions/session-engine.ts"]}
+{"ts":"2026-12-04T23:51:30-03:00","action":"T011","status":"done","files":["_reversa_forward/002-painel-de-dados-e-historico/onboarding.md"]}

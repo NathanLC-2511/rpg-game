@@ -49,6 +49,7 @@ Fornece a interface de comando em tempo real do Mestre durante uma sessão ativa
 - **Simulador local de entrada de jogador:** exibe todos os personagens da campanha ainda não presentes em `state.participants` (`unlinkedChars`) como botões `+ <nome>`, chamando `masterApi.addTestParticipant(sessionId, { characterId, playerName: 'Jogador (${characterName})' })` via REST (`POST /api/sessions/:sessionId/participants`) (`LiveSessionPage.tsx:106-113,151-153,540-560`). 🟢
 - **Log de eventos recentes:** exibe no máximo os 8 primeiros itens de `state.recentEvents` (`slice(0, 8)`), mostrando apenas `ev.type` e `new Date(ev.createdAt).toLocaleTimeString('pt-BR')` (sem `actorRole`, `actorId` ou detalhes de `payload`) (`LiveSessionPage.tsx:564-585`). 🟢
 - **Encerramento da sessão:** clicar em `"Salvar e Encerrar Sessão"` chama `masterApi.closeSession(sessionId)` e, em sucesso, executa `onExitSession()` (retornando em `App.tsx:19` para `{ view: 'prep', campaignId }`); em erro, exibe toast e reabilita o botão (`setClosing(false)`). O evento remoto `session:closed` também aciona `onExitSession()` (`LiveSessionPage.tsx:62,95-104`, `App.tsx:19`). 🟢
+- **Campo próprio de rolador de dados na lateral da Sessão Ao Vivo (`QuickDiceRoller`):** implementado como painel isolado na **coluna lateral direita** da `LiveSessionPage` (`LiveSessionPage.tsx:583-586`, `QuickDiceRoller.tsx`, `DiceIcon.tsx`, `quickDice.ts`), para melhor aproveitamento do espaço horizontal da página. Segue as referências visuais validadas com duas abas internas — **`Mesa`** (grade 4+3 com ícones SVG poliédricos de `d4`, `d6`, `d8`, `d10`, `d12`, `d20` e `d100`, controles inferiores de quantidade `1d..20d` e modificador `-20..+20`, e overlay central com fórmula, número total em destaque e detalhamento, sem animação 3D pesada) e **`Histórico`** (aba separada onde ficam as até 30 rolagens recentes da sessão com opção de limpar, mantendo a aba `Mesa` limpa sem exibir histórico na tela). O sorteio usa `crypto.getRandomValues()` com *rejection sampling* (fallback `Math.random()`) e reseta ao trocar de sessão (`key={sessionId}`). Na futura visão dos jogadores (`/join/:roomCode`), esse mesmo campo será exposto em uma **aba própria dedicada aos dados**. Esse utilitário local é independente da rolagem autoritativa server-side dos jogadores (`player:roll_dice` via `crypto.randomInt`) (`[Validado pelo stakeholder em 2026-12-04 — questions.md#observacao-1]`). 🟢
 
 ## Requisitos Funcionais
 
@@ -61,6 +62,7 @@ Fornece a interface de comando em tempo real do Mestre durante uma sessão ativa
 | RF-05 | Reposicionar manualmente tokens de personagens e NPCs no mapa 2D por clique 🟢 | Must | Primeiro clique seleciona token na célula; segundo clique emite `master:move_token` para `(x, y)` e limpa seleção. |
 | RF-06 | Exibir painel privado (`privateNotes`, `milestones`), barra de convite (`roomCode`/`inviteUrl`), última rolagem (`lastDiceRoll`), eventos recentes e simulador local de participantes 🟢 | Must | Dados privados exibidos somente no painel do Mestre; botão copia `inviteUrl` com fallback em toast; simulador chama `addTestParticipant` para `unlinkedChars`; log mostra até 8 eventos recentes. |
 | RF-07 | Encerrar sessão salvando snapshot e retornar para preparação da campanha 🟢 | Must | Botão `"Salvar e Encerrar Sessão"` chama `POST /api/sessions/:id/close` e aciona `onExitSession()`. |
+| RF-08 | Disponibilizar campo próprio de rolador de dados (`d4`, `d6`, `d8`, `d10`, `d12`, `d20`, `d100`) na lateral da Sessão Ao Vivo com abas separadas `Mesa` e `Histórico` (`QuickDiceRoller`, `questions.md#observacao-1`) 🟢 | Should | Exibe grade 4+3 com SVGs poliédricos, controles `1d..20d` e `-20..+20`, sorteia via `crypto.getRandomValues()` (fallback `Math.random()`), mostra overlay central com resultado sem animação 3D pesada e isola o histórico da sessão exclusivamente na aba `Histórico` (resetado por `sessionId`). |
 
 ## Requisitos Não Funcionais
 
@@ -121,6 +123,11 @@ Então o painel exibe o toast fallback "Link: <inviteUrl>" sem quebrar a interfa
 Dado um personagem "Lyra" da campanha ainda não vinculado à sessão
 Quando o Mestre clica no botão "+ Lyra" no simulador local
 Então chama masterApi.addTestParticipant(sessionId, { characterId, playerName: "Jogador (Lyra)" }) e exibe toast "Lyra conectado à sala."
+
+# Fluxo 5: Campo próprio de rolador de dados na lateral da Sessão Ao Vivo
+Dado o Mestre na LiveSessionPage visualizando o painel lateral de rolador de dados na aba "Mesa" (d4, d6, d8, d10, d12, d20, d100)
+Quando o Mestre ajusta opcionalmente quantidade/modificador e toca em um dado (ex.: d20 ou d100)
+Então o componente sorteia localmente via crypto.getRandomValues() (ou Math.random() como fallback) sem animação 3D pesada, exibe o overlay central com fórmula, total e detalhamento sem mostrar o histórico na aba "Mesa", e registra a rolagem exclusivamente na aba separada "Histórico"
 ```
 
 ## Prioridade (MoSCoW)
@@ -132,6 +139,7 @@ Então chama masterApi.addTestParticipant(sessionId, { characterId, playerName: 
 | Troca de cenário, cena dinâmica, painel privado e convite/simulador (RF-04, RF-06) 🟢 | Must | Completam o fluxo demonstrável de sessão no MVP atual (incluindo o único modo de entrada de jogadores via simulador). |
 | Tratamento de `session:error`, `try/catch` em `releaseParticipant`/`getCampaign` e estabilização de `onExitSession` 🟢 | Should (evolução validada) | No estado atual do legado não há listener de `session:error` (`LiveSessionPage.tsx:59-62,133-139`). Validado exibir tela de erro explícita tratando `INVALID_HANDSHAKE` e `NOT_FOUND` separadamente, encerrando loading, limpando conexões/listeners inválidos e oferecendo botão `"Voltar para Preparação"` sem redirecionamento automático (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-10]`). |
 | Gestão completa de NPCs (remover, ocultar/mostrar, escolher sprite), toggle individual de `canRollDice`, exibição de `loreSummary` e conclusão de marcos ao vivo 🟢 | Should (evolução validada) | Ausentes na UI legada (`LiveSessionPage.tsx:115-131,322-373,509-532`), mas todos os 4 controles foram validados pelo stakeholder para implementação respeitando permissões do Mestre e com feedback visual de sucesso/erro (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-10]`). |
+| Campo próprio de rolador de dados (`d4`, `d6`, `d8`, `d10`, `d12`, `d20`, `d100`) na lateral da Sessão Ao Vivo com abas `Mesa` e `Histórico` (RF-08) 🟢 | Should | Implementado em `QuickDiceRoller.tsx`, `DiceIcon.tsx` e `quickDice.ts` usando `crypto.getRandomValues()` (fallback `Math.random()`), grade visual 4+3, controles `1d`/`+0`, overlay central de resultado e histórico isolado em aba própria, sem animação 3D pesada (`[Validado pelo stakeholder em 2026-12-04 — questions.md#observacao-1]`). |
 | Cancelar seleção de token no canvas e desempate de tokens empilhados na mesma célula 🟡 | Could | Melhorias ergonômicas relevantes especialmente com spawn padrão `(1,1)` duplicado (ACH-08). |
 
 > Prioridade inferida por papel central no fluxo ao vivo, aderência aos contratos do servidor e ausência de testes de frontend.
@@ -145,5 +153,9 @@ Então chama masterApi.addTestParticipant(sessionId, { characterId, playerName: 
 | `apps/web/src/api/client.ts` | `masterApi.getCampaign`, `masterApi.closeSession`, `masterApi.releaseParticipant`, `masterApi.addTestParticipant` | 🟢 |
 | `apps/web/src/App.tsx` | Montagem de `LiveSessionPage` e callback `onExitSession` (`view: 'live' → 'prep'`) | 🟢 |
 | `apps/web/src/components/PixelMapCanvas.tsx` | Renderização do cenário ativo, tokens, visibilidade e clique de movimento | 🟢 |
+| `apps/web/src/components/QuickDiceRoller.tsx` | `QuickDiceRoller` (campo próprio lateral de dados com abas `Mesa`/`Histórico`, grade 4+3, controles `Nd`/`±M` e overlay de resultado) | 🟢 |
+| `apps/web/src/components/DiceIcon.tsx` | `DiceIcon` (ilustrações SVG geométricas para `d4`, `d6`, `d8`, `d10`, `d12`, `d20` e `d100`) | 🟢 |
+| `apps/web/src/utils/quickDice.ts` | `QUICK_DICE_OPTIONS`, `MAX_QUICK_DICE_HISTORY`, `rollDie`, `formatDiceFormula`, `formatDiceBreakdown`, `createQuickDiceRoll`, `appendRollHistory` | 🟢 |
+| `apps/web/tests/quick-dice.test.ts` | Testes unitários de `quickDice.ts` (8 testes: `d4..d100`, rejection sampling, fallback `Math.random()`, múltiplos dados/modificadores, limites e histórico) | 🟢 |
 | `packages/shared/src/schemas.ts` | `MasterSessionState`, `PublicSessionState`, `PublicParticipant`, `SessionTokenView`, `DiceRollEvent`, `SessionEventRecord`, `DiceType`, `Atmosphere`, `DynamicOverridesSchema` | 🟢 |
 | `apps/server/src/modules/sessions/session.gateway.ts` | Contraparte servidor dos eventos `session:master_state`, `session:closed`, `session:dice_rolled`, `session:master_status`, `session:error` e comandos `master:*` | 🟢 |

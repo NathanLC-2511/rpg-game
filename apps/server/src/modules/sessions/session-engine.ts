@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  ALL_DICE_SIDES,
   DICE_SIDES,
   TILESET_THEMES,
   type Atmosphere,
@@ -9,6 +10,7 @@ import {
   type DiceRollEvent,
   type DiceType,
   type DynamicOverrides,
+  type MasterDiceType,
   type MasterSessionState,
   type MoveDirection,
   type NpcToken,
@@ -21,6 +23,7 @@ import type { CampaignRepository } from '../campaigns/campaign.repository.js';
 import type { ScenarioRepository } from '../scenarios/scenario.repository.js';
 import type { CharacterRepository } from '../characters/character.repository.js';
 import { HttpError } from '../../utils/errors.js';
+import { logger } from '../../utils/logger.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS_PER_SESSION = 8;
@@ -609,22 +612,90 @@ export class SessionEngine {
     const result = crypto.randomInt(1, sides + 1);
     const roll: DiceRollEvent = {
       id: crypto.randomUUID(),
+      actorRole: 'PLAYER',
       characterId: participant.character_id,
       characterName: character?.name || participant.player_name,
       diceType,
+      count: 1,
+      modifier: 0,
+      rolls: [result],
+      formula: `1${diceType.toLowerCase()}`,
       result,
       timestamp: new Date().toISOString()
     };
 
     this.lastRollMap.set(sessionId, roll);
     this.recordEvent(sessionId, 'DICE_ROLL', 'PLAYER', participantId, {
+      actorRole: 'PLAYER',
       characterId: roll.characterId,
       characterName: roll.characterName,
       diceType,
+      count: 1,
+      modifier: 0,
+      rolls: [result],
+      formula: roll.formula,
       result
     });
 
     return { ok: true, roll, state: this.getPublicState(sessionId) };
+  }
+
+  handleMasterRollDice(
+    sessionId: string,
+    diceType: MasterDiceType,
+    count = 1,
+    modifier = 0
+  ): { ok: boolean; code?: string; message?: string; roll?: DiceRollEvent; state?: MasterSessionState } {
+    const row = this.requireSessionRow(sessionId);
+    if (row.status === 'closed') {
+      return { ok: false, code: 'SESSION_CLOSED', message: 'Esta sessão já foi encerrada.' };
+    }
+
+    const safeCount = Math.min(20, Math.max(1, Math.trunc(count)));
+    const safeModifier = Math.min(20, Math.max(-20, Math.trunc(modifier)));
+    const sides = ALL_DICE_SIDES[diceType];
+    const rolls: number[] = [];
+    let sum = 0;
+
+    for (let i = 0; i < safeCount; i += 1) {
+      const rolled = crypto.randomInt(1, sides + 1);
+      rolls.push(rolled);
+      sum += rolled;
+    }
+
+    const total = sum + safeModifier;
+    const modSuffix = safeModifier > 0 ? `+${safeModifier}` : safeModifier < 0 ? `${safeModifier}` : '';
+    const formula = `${safeCount}${diceType.toLowerCase()}${modSuffix}`;
+
+    const roll: DiceRollEvent = {
+      id: crypto.randomUUID(),
+      actorRole: 'HOST_MASTER',
+      characterId: 'HOST_MASTER',
+      characterName: 'Mestre',
+      diceType,
+      count: safeCount,
+      modifier: safeModifier,
+      rolls,
+      formula,
+      result: total,
+      timestamp: new Date().toISOString()
+    };
+
+    this.lastRollMap.set(sessionId, roll);
+    this.recordEvent(sessionId, 'DICE_ROLL', 'HOST_MASTER', 'HOST_MASTER', {
+      actorRole: 'HOST_MASTER',
+      characterId: roll.characterId,
+      characterName: roll.characterName,
+      diceType,
+      count: safeCount,
+      modifier: safeModifier,
+      rolls,
+      formula,
+      result: total
+    });
+    logger.info('session.master_dice_rolled', { sessionId, formula, result: total });
+
+    return { ok: true, roll, state: this.getMasterState(sessionId) };
   }
 
   closeSession(sessionId: string, ownerId: string): { sessionId: string; status: 'closed'; savedAt: string } {

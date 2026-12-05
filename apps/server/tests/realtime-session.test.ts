@@ -84,6 +84,41 @@ test('Realtime Socket.IO: broadcast de turnos, isolamento de sala privada e trav
     const updatedPublic = await freeStatePromise;
     assert.equal(updatedPublic.controlMode, 'FREE_EXPLORATION');
 
+    // Visão pública não pode emitir rolagem pública de Mestre
+    const forbiddenRollAck = await new Promise<{ ok: boolean; error?: { code: string } }>((resolve) => {
+      tabletopSocket!.emit('master:roll_dice', { diceType: 'D20', count: 1, modifier: 0 }, resolve);
+    });
+    assert.equal(forbiddenRollAck.ok, false);
+    assert.equal(forbiddenRollAck.error?.code, 'FORBIDDEN');
+
+    // Payload inválido de rolagem pública do Mestre é rejeitado com VALIDATION_ERROR
+    const invalidRollAck = await new Promise<{ ok: boolean; error?: { code: string } }>((resolve) => {
+      masterSocket!.emit('master:roll_dice', { diceType: 'D20', count: 99, modifier: 0 }, resolve);
+    });
+    assert.equal(invalidRollAck.ok, false);
+    assert.equal(invalidRollAck.error?.code, 'VALIDATION_ERROR');
+
+    // Rolagem pública do Mestre é broadcastada em session:dice_rolled para salas pública e master
+    const publicDicePromise = waitForEvent<{ id: string; actorRole: string; formula: string; result: number }>(
+      tabletopSocket,
+      'session:dice_rolled'
+    );
+    const masterDicePromise = waitForEvent<{ id: string; actorRole: string; formula: string; result: number }>(
+      masterSocket,
+      'session:dice_rolled'
+    );
+    const masterRollAck = await new Promise<{ ok: boolean; roll?: { id: string; formula: string; result: number } }>((resolve) => {
+      masterSocket!.emit('master:roll_dice', { diceType: 'D6', count: 2, modifier: 3 }, resolve);
+    });
+    assert.equal(masterRollAck.ok, true);
+    assert.equal(masterRollAck.roll?.formula, '2d6+3');
+    const [publicDice, masterDice] = await Promise.all([publicDicePromise, masterDicePromise]);
+    assert.equal(publicDice.id, masterRollAck.roll?.id);
+    assert.equal(masterDice.id, masterRollAck.roll?.id);
+    assert.equal(publicDice.actorRole, 'HOST_MASTER');
+    assert.equal(publicDice.formula, '2d6+3');
+    assert.ok(publicDice.result >= 5 && publicDice.result <= 15);
+
     // Simular queda do mestre -> servidor trava automaticamente após timeout configurado (250ms)
     const autoLockPromise = new Promise<{ controlMode: string; masterConnected: boolean }>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Timeout esperando auto-lock')), 2000);

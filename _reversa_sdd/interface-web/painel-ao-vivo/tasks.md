@@ -55,6 +55,11 @@
   - Critério de pronto (decisões validadas para evolução/reimplementação): (1) implementar os 4 controles respeitando permissões do Mestre e com feedback visual de sucesso/erro: remover/ocultar NPCs e escolher sprites (`npc-innkeeper`, `npc-guard`, `npc-monster`), toggle individual para revogar/conceder `canRollDice`, exibir `loreSummary` restrito ao Mestre e marcar marcos narrativos como concluídos diretamente durante a sessão (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-10]`); (2) atualizar `createMasterSocket` para enviar a autenticação explícita do handshake `HOST_MASTER` (token efêmero de sessão do Mestre em modo `local`, ou cookie `HTTPOnly`/`Secure`/`SameSite` / JWT Bearer em `credentials`) (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-1]`).
   - Confiança: 🟢
 
+- [x] T-09, Implementar campo próprio de rolador de dados (`d4`, `d6`, `d8`, `d10`, `d12`, `d20`, `d100`) na lateral da Sessão Ao Vivo com abas `Mesa` e `Histórico`
+  - Implementado em: `apps/web/src/utils/quickDice.ts`, `apps/web/src/components/DiceIcon.tsx`, `apps/web/src/components/QuickDiceRoller.tsx`, `apps/web/src/pages/LiveSessionPage.tsx:210,583-586`
+  - Critério de pronto (decisão validada com referências visuais): painel React isolado `QuickDiceRoller` posicionado na coluna lateral direita da `LiveSessionPage` (`key={sessionId}`), com aba `Mesa` (grade 4+3 de ícones SVG poliédricos para `d4..d100`, controles inferiores `1d..20d` e `-20..+20`, overlay central com fórmula/total/detalhamento sem animação 3D pesada) e aba `Histórico` separada (até 30 itens em memória com botão de limpar, sem poluir a aba `Mesa`), sorteando via `crypto.getRandomValues()` com rejection sampling e fallback `Math.random()`, sem acoplamento ao WebSocket (`[Validado pelo stakeholder em 2026-12-04 — questions.md#observacao-1]`).
+  - Confiança: 🟢
+
 ## Tarefas de Teste
 
 > Nota: no estado atual do código legado, `apps/web` não possui framework de testes instalado (`apps/web/package.json`). **Decisão validada para evolução/reimplementação:** configurar **Vitest + React Testing Library** + mock de `socket.io-client` (meta mínima de 60% em `apps/web`, priorizando branches críticos incluindo conexão/reconexão de sessões e permissões) e **Playwright** para E2E dos fluxos críticos de mestre e jogador antes de executar `TT-01..TT-06` (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-19]`). 🟢
@@ -65,6 +70,7 @@
 - [ ] TT-04, Teste da barra de convite e simulador local: cópia com sucesso via clipboard, fallback em toast quando clipboard rejeita, e inclusão de personagem via `masterApi.addTestParticipant`
 - [ ] TT-05, Teste de encerramento da sessão: sucesso em `masterApi.closeSession` chamando `onExitSession()`, e falha mantendo tela ativa com toast de erro e botão reabilitado
 - [ ] TT-06, Teste de regressão para lacunas: recepção de `session:error` saindo do estado de loading infinito e erro em `releaseParticipant` exibindo feedback sem unhandled rejection
+- [ ] TT-07, Teste unitário/componente do rolador de dados (`T-09`): testes unitários de `quickDice.ts` implementados e aprovados em `apps/web/tests/quick-dice.test.ts` (8/8 cobrindo `d4..d100`, intervalo `[1, lados]`, rejection sampling em `crypto.getRandomValues()`, fallback `Math.random()`, múltiplos dados/modificadores, clamp e limite do histórico); complementar com teste de renderização React das abas `Mesa`/`Histórico` e overlay de resultado do `QuickDiceRoller` ao configurar Vitest + React Testing Library
 
 ## Tarefas de Migração de Dados (se aplicável)
 
@@ -76,8 +82,8 @@ Não aplicável — esta sub-unit opera exclusivamente no cliente React/Socket.I
 2. **T-03 → T-04** — construir cabeçalho, mapa interativo e controles de cena dinâmica.
 3. **T-05 → T-06** — implementar controles de turno/permissões, painel privado, simulador local e log de eventos.
 4. **T-07** — blindar tratamento de erros (`session:error`, `releaseParticipant`, `getCampaign`) antes de produção.
-5. **T-08** (após validação humana) — expandir UI para cobrir capacidades já existentes no backend.
-6. **TT-01..TT-06** — cobrir todos os fluxos de tempo real e erro com testes automatizados.
+5. **T-08 e T-09** (após validação humana) — expandir UI para cobrir capacidades já existentes no backend e incluir o componente isolado de rolador de dados simples na barra da Sessão Ao Vivo.
+6. **TT-01..TT-07** — cobrir todos os fluxos de tempo real, rolador simples e cenários de erro com testes automatizados.
 
 ## Lacunas Pendentes (Resolvidas via Validação Humana — 🟢)
 
@@ -88,3 +94,4 @@ Não aplicável — esta sub-unit opera exclusivamente no cliente React/Socket.I
 - **Gestão completa de NPCs e `canRollDice` — 🟢 Resolvida:** implementar controles para remover/ocultar NPCs, escolher sprites (`npc-innkeeper`, `npc-guard`, `npc-monster`) e toggle individual para revogar/conceder `canRollDice`, respeitando permissões do Mestre e com feedback visual de sucesso/erro (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-10]`).
 - **Exibição de `loreSummary` e edição de marcos ao vivo — 🟢 Resolvida:** exibir `loreSummary` restrito ao Mestre e permitir marcar marcos narrativos como concluídos diretamente durante a sessão, com feedback visual de sucesso/erro (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-10]`).
 - **Rota `/join/<CODE>` e cliente de jogador/tabletop (ACH-10) — 🟢 Resolvida:** criar endpoints públicos por `roomCode` fora de `masterAuth` e incorporar roteamento por URL (`/campaigns/:id`, `/sessions/:id`, `/join/:roomCode`) com telas de Jogador Mobile e Mesa Compartilhada (`TABLETOP_VIEW`) na mesma SPA `apps/web`, substituindo o simulador local (`[Validado pelo stakeholder em 2026-12-04 — questions.md#pergunta-3, #pergunta-18]`).
+- **Campo próprio de rolador de dados (Mestre lateral / Jogador em aba própria) — 🟢 Implementado no Painel do Mestre e especificado para Jogadores:** painel isolado com abas `Mesa` e `Histórico` separadas (grade 4+3 com SVGs de `d4..d100`, controles `1d`/`+0`, overlay central de resultado via `crypto.getRandomValues()` ou `Math.random()`, sem animação 3D pesada) posicionado na lateral direita da `LiveSessionPage` para o Mestre e previsto como aba própria na visão mobile dos jogadores (`[Validado pelo stakeholder em 2026-12-04 — questions.md#observacao-1]`).

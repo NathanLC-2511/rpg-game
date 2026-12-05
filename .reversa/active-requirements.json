@@ -1,9 +1,9 @@
 {
   "schema-version": 1,
-  "feature-dir": "_reversa_forward/001-painel-do-mestre",
-  "feature-id": "001",
-  "short-name": "painel-do-mestre",
-  "started-at": "2026-12-03T23:17:30-03:00",
+  "feature-dir": "_reversa_forward/002-painel-de-dados-e-historico",
+  "feature-id": "002",
+  "short-name": "painel-de-dados-e-historico",
+  "started-at": "2026-12-04T23:34:30-03:00",
   "current-stage": "requirements",
   "stages-completed": [],
   "paused-features": []

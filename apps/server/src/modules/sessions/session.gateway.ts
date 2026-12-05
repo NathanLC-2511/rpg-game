@@ -3,11 +3,13 @@ import {
   DynamicOverridesSchema,
   MasterChangeScenarioSchema,
   MasterMoveTokenSchema,
+  MasterRollDiceSchema,
   MasterSetControlModeSchema,
   MasterSetPermissionsSchema,
   PlayerMoveSchema,
   PlayerRollDiceSchema
 } from '@rpg-game/shared';
+import { ZodError } from 'zod';
 import type { SessionEngine } from './session-engine.js';
 import { logger } from '../../utils/logger.js';
 
@@ -219,6 +221,40 @@ export class SessionGateway {
           const parsed = MasterMoveTokenSchema.parse(payload);
           return this.engine.moveTokenByMaster(sessionId!, parsed.tokenId, parsed.tokenType, parsed.x, parsed.y);
         }, ack);
+      });
+
+      socket.on('master:roll_dice', (payload: unknown, ack?: AckFn) => {
+        if (role !== 'HOST_MASTER') {
+          ack?.({ ok: false, error: { code: 'FORBIDDEN', message: 'Apenas o Mestre pode executar este comando.' } });
+          return;
+        }
+        try {
+          const parsed = MasterRollDiceSchema.parse(payload);
+          const result = this.engine.handleMasterRollDice(sessionId!, parsed.diceType, parsed.count, parsed.modifier);
+          if (!result.ok || !result.roll) {
+            ack?.({
+              ok: false,
+              error: { code: result.code || 'COMMAND_FAILED', message: result.message || 'Não foi possível rolar os dados.' }
+            });
+            return;
+          }
+          this.ns.to(this.publicRoom(sessionId!)).emit('session:dice_rolled', result.roll);
+          this.ns.to(this.masterRoom(sessionId!)).emit('session:dice_rolled', result.roll);
+          this.broadcastState(sessionId!);
+          ack?.({ ok: true, roll: result.roll, state: result.state });
+        } catch (err) {
+          if (err instanceof ZodError) {
+            ack?.({
+              ok: false,
+              error: { code: 'VALIDATION_ERROR', message: err.issues[0]?.message || 'Parâmetros de rolagem inválidos.' }
+            });
+            return;
+          }
+          ack?.({
+            ok: false,
+            error: { code: 'COMMAND_FAILED', message: err instanceof Error ? err.message : 'Erro ao executar rolagem pública.' }
+          });
+        }
       });
 
       socket.on('master:heartbeat', () => {

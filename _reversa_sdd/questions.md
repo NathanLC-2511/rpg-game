@@ -228,3 +228,19 @@
 
 ✅ Respondida
 **Resposta:** Adotar Vitest + React Testing Library para `apps/web`, Playwright para E2E dos fluxos críticos (mestre e jogador) e Vitest para `packages/shared` (schemas, validações e tilesets). Cobertura mínima de 70% em `packages/shared` e 60% em `apps/web` (priorizando cobertura de branches nos módulos críticos: autenticação, permissões, navegação, edição de personagens/cenários, conexão/reconexão de sessões, persistência de rascunhos e validações), executando a suíte antes de integrar novas funcionalidades e em cada alteração relevante.
+
+---
+
+## Bloco E — Observações e Diretrizes Adicionais do Stakeholder
+
+### Observação 1
+
+**Data:** 2026-12-04
+**Contexto:** `apps/web/src/components/QuickDiceRoller.tsx`, `apps/web/src/components/DiceIcon.tsx`, `apps/web/src/utils/quickDice.ts`, `apps/web/src/pages/LiveSessionPage.tsx` (coluna lateral da Sessão Ao Vivo) e visão dos jogadores (`/join/:roomCode`), além da separação em relação à rolagem autoritativa server-side (`player:roll_dice` em `session-engine.ts:583-628`)
+**Spec afetada:** [`_reversa_sdd/interface-web/painel-ao-vivo/requirements.md`], [`_reversa_sdd/interface-web/painel-ao-vivo/design.md`], [`_reversa_sdd/interface-web/painel-ao-vivo/tasks.md`], [`_reversa_sdd/interface-web/tasks.md`], [`_reversa_sdd/sdd/mobile-player-controller.md`], [`_reversa_sdd/sessoes/tabuleiro-e-dados/requirements.md`], [`_reversa_sdd/user-stories/sessao-ao-vivo.md`]
+✅ Registrada e atualizada com referências visuais (`Dados Organizados.jpeg` e `Resultado do Dado.jpeg`)
+**Diretriz:** **Campo próprio de rolador de dados (`d4`, `d6`, `d8`, `d10`, `d12`, `d20`, `d100`):**
+1. **Layout e experiência visual:** componente isolado com duas abas internas — **`MESA`** (grade 4+3 com ícones SVG poliédricos dos 7 dados + controles inferiores de quantidade `1d..20d` e modificador `-20..+20`) e **`HISTÓRICO`** (aba separada; o histórico não fica visível na tela principal da mesa de dados). Ao tocar em um dado, exibe um card/overlay central sobre o campo de dados mostrando a fórmula (`1d20`, `2d6+3`), o número sorteado em destaque e o detalhamento abaixo, sem animação 3D pesada.
+2. **Sorteio:** usa `crypto.getRandomValues()` com *rejection sampling* (e fallback `Math.random()`), mantendo o histórico curto em memória na sessão.
+3. **Posicionamento por visão:** na **visão do Mestre** (`LiveSessionPage`), fica como **campo próprio na lateral direita** para melhor aproveitamento do espaço horizontal da página (já implementado); na **visão dos jogadores** (`/join/:roomCode`), fica em uma **aba própria dedicada aos dados**, mantendo a mesma separação `MESA` / `HISTÓRICO`.
+4. **Fronteira:** opera localmente no cliente sem substituir a rolagem autoritativa no servidor (`player:roll_dice` via `crypto.randomInt`) para testes solicitados aos jogadores.

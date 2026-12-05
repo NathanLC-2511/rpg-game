@@ -89,9 +89,9 @@
   "redator_progress": {
     "total_units": 14,
     "total_files": 55,
-    "completed_count": 23,
-    "last_completed": "_reversa_sdd/sessoes/contracts.md",
-    "next_item": "_reversa_sdd/sessoes/questions.md",
+    "completed_count": 25,
+    "last_completed": "_reversa_sdd/sessoes/controle-de-turnos/requirements.md",
+    "next_item": "_reversa_sdd/sessoes/controle-de-turnos/design.md",
     "completed_files": [
       "_reversa_sdd/campanhas/requirements.md",
       "_reversa_sdd/campanhas/design.md",
@@ -115,9 +115,11 @@
       "_reversa_sdd/sessoes/requirements.md",
       "_reversa_sdd/sessoes/design.md",
       "_reversa_sdd/sessoes/tasks.md",
-      "_reversa_sdd/sessoes/contracts.md"
+      "_reversa_sdd/sessoes/contracts.md",
+      "_reversa_sdd/sessoes/questions.md",
+      "_reversa_sdd/sessoes/controle-de-turnos/requirements.md"
     ],
-    "updated_at": "2026-12-04T20:56:00-03:00"
+    "updated_at": "2026-12-04T21:54:00-03:00"
   },
   "newproject_progress": {
     "mode": "guiado",

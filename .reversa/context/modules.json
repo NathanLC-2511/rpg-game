@@ -1,0 +1,1371 @@
+{
+  "generated_at": "2026-12-04T11:55:00Z",
+  "generated_by": "reversa-archaeologist",
+  "findings_ref": "_reversa_sdd/code-analysis.md#6-achados-consolidados",
+  "modules": [
+    {
+      "name": "campaigns",
+      "path": "apps/server/src/modules/campaigns",
+      "purpose": "CRUD de campanhas, marcos narrativos, memória (Bíblia/notas privadas), snapshot e payload de contexto para IA",
+      "primary_files": [
+        "apps/server/src/modules/campaigns/campaign.repository.ts",
+        "apps/server/src/modules/campaigns/campaign.routes.ts"
+      ],
+      "functions": [
+        {
+          "name": "listByOwner",
+          "file": "apps/server/src/modules/campaigns/campaign.repository.ts:72",
+          "params": [
+            "ownerId",
+            "status"
+          ],
+          "returns": "Campaign[] com counts",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "requireOwned",
+          "file": "apps/server/src/modules/campaigns/campaign.repository.ts:109",
+          "params": [
+            "campaignId",
+            "ownerId"
+          ],
+          "returns": "Campaign | 404",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "saveSnapshot",
+          "file": "apps/server/src/modules/campaigns/campaign.repository.ts:179",
+          "params": [
+            "campaignId",
+            "ownerId",
+            "payload",
+            "currentScenarioId?"
+          ],
+          "returns": "{savedAt,campaignId}",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "updateMemory",
+          "file": "apps/server/src/modules/campaigns/campaign.repository.ts:222",
+          "params": [
+            "campaignId",
+            "{loreSummary,privateNotes}"
+          ],
+          "returns": "CampaignMemory (UPSERT)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "reorderMilestones",
+          "file": "apps/server/src/modules/campaigns/campaign.repository.ts:306",
+          "params": [
+            "campaignId",
+            "orderedIds[]"
+          ],
+          "returns": "StoryMilestone[] (transação)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "createCampaignRoutes",
+          "file": "apps/server/src/modules/campaigns/campaign.routes.ts:20",
+          "params": [
+            "deps"
+          ],
+          "returns": "Router (12 rotas)",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Campaign",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "owner_id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "title",
+              "type": "string(3-100)",
+              "required": true
+            },
+            {
+              "name": "theme",
+              "type": "string(2-60)",
+              "required": true
+            },
+            {
+              "name": "status",
+              "type": "active|archived",
+              "required": true
+            },
+            {
+              "name": "current_scenario_id",
+              "type": "string|null",
+              "required": false
+            },
+            {
+              "name": "snapshot_json",
+              "type": "string|null",
+              "required": false
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "StoryMilestone",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "order_index",
+              "type": "int",
+              "required": true
+            },
+            {
+              "name": "title",
+              "type": "string(2-120)",
+              "required": true
+            },
+            {
+              "name": "is_completed",
+              "type": "0|1",
+              "required": true
+            },
+            {
+              "name": "completed_at",
+              "type": "string|null",
+              "required": false
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "CampaignMemory",
+          "fields": [
+            {
+              "name": "campaign_id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "lore_summary",
+              "type": "string(<=20000)",
+              "required": true
+            },
+            {
+              "name": "private_notes",
+              "type": "string(<=20000)",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Todas as rotas filtram por owner_id via requireOwned (404 se não for do mestre)",
+          "location": "apps/server/src/modules/campaigns/campaign.routes.ts",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Concluir marco grava completed_at; reabrir limpa",
+          "location": "apps/server/src/modules/campaigns/campaign.repository.ts:278",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Reordenar valida pertencimento e anexa marcos omitidos ao fim",
+          "location": "apps/server/src/modules/campaigns/campaign.repository.ts:306",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "snapshot_json é gravado mas nunca lido (retomada não implementada) ACH-05",
+          "location": "apps/server/src/modules/campaigns/campaign.repository.ts:193",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "PATCH currentScenarioId não valida pertencimento do cenário ACH-07",
+          "location": "apps/server/src/modules/campaigns/campaign.repository.ts:141",
+          "confidence": "inferred"
+        },
+        {
+          "description": "GET /context inclui privateNotes (contrato da feature 002 IA)",
+          "location": "apps/server/src/modules/campaigns/campaign.routes.ts:106",
+          "confidence": "inferred"
+        }
+      ],
+      "dependencies": [
+        "server-core",
+        "shared",
+        "scenarios",
+        "characters",
+        "sessions"
+      ],
+      "algorithms": [
+        "Reordenação transacional com anexação de omitidos",
+        "Contagens agregadas por campanha (N+1)"
+      ],
+      "complexity": "medium"
+    },
+    {
+      "name": "characters",
+      "path": "apps/server/src/modules/characters",
+      "purpose": "CRUD de personagens da campanha, atributos e posição no tabuleiro",
+      "primary_files": [
+        "apps/server/src/modules/characters/character.repository.ts",
+        "apps/server/src/modules/characters/character.routes.ts"
+      ],
+      "functions": [
+        {
+          "name": "create",
+          "file": "apps/server/src/modules/characters/character.repository.ts:62",
+          "params": [
+            "campaignId",
+            "data"
+          ],
+          "returns": "Character",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "update",
+          "file": "apps/server/src/modules/characters/character.repository.ts:100",
+          "params": [
+            "campaignId",
+            "characterId",
+            "patch"
+          ],
+          "returns": "Character (merge raso de attributes)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "updatePosition",
+          "file": "apps/server/src/modules/characters/character.repository.ts:146",
+          "params": [
+            "characterId",
+            "posX",
+            "posY"
+          ],
+          "returns": "void (sem validação)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "delete",
+          "file": "apps/server/src/modules/characters/character.repository.ts:152",
+          "params": [
+            "campaignId",
+            "characterId"
+          ],
+          "returns": "{deletedId}",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Character",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "campaign_id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "name",
+              "type": "string(2-50)",
+              "required": true
+            },
+            {
+              "name": "archetype",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "sprite_id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "attributes_json",
+              "type": "CharacterAttributes",
+              "required": true
+            },
+            {
+              "name": "pos_x",
+              "type": "int",
+              "required": true
+            },
+            {
+              "name": "pos_y",
+              "type": "int",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Atributos padrão hp20/maxHp20 e 10 nos demais, mesclados na leitura",
+          "location": "apps/server/src/modules/characters/character.repository.ts:19",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Alteração dispara broadcast à sessão ativa (onCharacterChanged)",
+          "location": "apps/server/src/modules/characters/character.routes.ts:18",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Excluir personagem remove participante da sessão por CASCADE",
+          "location": "apps/server/src/db/migrations/001_initial_schema.sql:90",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "PATCH reaplica defaults do Zod (partial) ACH-06",
+          "location": "packages/shared/src/schemas.ts:134",
+          "confidence": "inferred"
+        },
+        {
+          "description": "Posição inicial (1,1) idêntica para todos; sem validação contra grid ACH-08",
+          "location": "apps/server/src/modules/characters/character.repository.ts:91",
+          "confidence": "inferred"
+        }
+      ],
+      "dependencies": [
+        "server-core",
+        "shared",
+        "campaigns"
+      ],
+      "algorithms": [],
+      "complexity": "low"
+    },
+    {
+      "name": "scenarios",
+      "path": "apps/server/src/modules/scenarios",
+      "purpose": "Cenários 2D híbridos (tilemap pixel art + imagem personalizada) e upload de imagens de fundo",
+      "primary_files": [
+        "apps/server/src/modules/scenarios/scenario.repository.ts",
+        "apps/server/src/modules/scenarios/scenario.routes.ts",
+        "apps/server/src/storage/asset-storage.ts"
+      ],
+      "functions": [
+        {
+          "name": "create",
+          "file": "apps/server/src/modules/scenarios/scenario.repository.ts:66",
+          "params": [
+            "campaignId",
+            "data"
+          ],
+          "returns": "Scenario2D",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "update",
+          "file": "apps/server/src/modules/scenarios/scenario.repository.ts:130",
+          "params": [
+            "campaignId",
+            "scenarioId",
+            "patch"
+          ],
+          "returns": "Scenario2D",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "delete",
+          "file": "apps/server/src/modules/scenarios/scenario.repository.ts:180",
+          "params": [
+            "campaignId",
+            "scenarioId"
+          ],
+          "returns": "{deletedId}",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "saveScenarioImage",
+          "file": "apps/server/src/storage/asset-storage.ts:43",
+          "params": [
+            "buffer",
+            "mimeType"
+          ],
+          "returns": "Promise<StoredAsset>",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "hasValidMagicBytes",
+          "file": "apps/server/src/storage/asset-storage.ts:24",
+          "params": [
+            "buffer",
+            "mimeType"
+          ],
+          "returns": "boolean",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "Scenario2D",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "campaign_id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "mode",
+              "type": "tilemap|image_grid",
+              "required": true
+            },
+            {
+              "name": "grid_width",
+              "type": "int(6-40)",
+              "required": true
+            },
+            {
+              "name": "grid_height",
+              "type": "int(6-30)",
+              "required": true
+            },
+            {
+              "name": "tileset_theme",
+              "type": "tavern|forest|dungeon|custom",
+              "required": true
+            },
+            {
+              "name": "background_image_url",
+              "type": "string|null",
+              "required": false
+            },
+            {
+              "name": "layers_json",
+              "type": "ScenarioLayers",
+              "required": true
+            },
+            {
+              "name": "spawn_points_json",
+              "type": "SpawnPoint[]",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "image_grid exige imagem de fundo",
+          "location": "apps/server/src/modules/scenarios/scenario.repository.ts:79",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "ground só é aceito se length==gridHeight (largura não validada); senão grade vazia",
+          "location": "apps/server/src/modules/scenarios/scenario.repository.ts:85",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Primeiro cenário da campanha vira o ativo (COALESCE)",
+          "location": "apps/server/src/modules/scenarios/scenario.repository.ts:124",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Upload: PNG/JPEG/WEBP, magic bytes e ≤5 MB",
+          "location": "apps/server/src/storage/asset-storage.ts:43",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Excluir cenário deixa live_sessions.active_scenario_id órfão ACH-09",
+          "location": "apps/server/src/modules/scenarios/scenario.repository.ts:187",
+          "confidence": "inferred"
+        },
+        {
+          "description": "Imagens enviadas nunca são removidas (órfãs)",
+          "location": "apps/server/src/storage/asset-storage.ts",
+          "confidence": "inferred"
+        }
+      ],
+      "dependencies": [
+        "server-core",
+        "shared",
+        "campaigns"
+      ],
+      "algorithms": [
+        "Validação de assinatura binária (magic bytes)"
+      ],
+      "complexity": "medium"
+    },
+    {
+      "name": "sessions",
+      "path": "apps/server/src/modules/sessions",
+      "purpose": "Motor autoritativo da sessão ao vivo: modos de controle, permissões, movimento com colisão, dados, NPCs, eventos e gateway Socket.IO",
+      "primary_files": [
+        "apps/server/src/modules/sessions/session-engine.ts",
+        "apps/server/src/modules/sessions/session.gateway.ts",
+        "apps/server/src/modules/sessions/session.routes.ts"
+      ],
+      "functions": [
+        {
+          "name": "startSession",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:188",
+          "params": [
+            "campaignId",
+            "ownerId"
+          ],
+          "returns": "LiveSessionSummary (idempotente)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "generateUniqueRoomCode",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:94",
+          "params": [],
+          "returns": "string (6 chars, crypto.randomInt)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "joinParticipant",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:236",
+          "params": [
+            "sessionId",
+            "characterId",
+            "playerName"
+          ],
+          "returns": "{id,playerToken,playerName,characterId}",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "setControlMode",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:311",
+          "params": [
+            "sessionId",
+            "mode",
+            "activePlayerId?",
+            "actorRole?"
+          ],
+          "returns": "PublicSessionState (transação)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "changeScenario",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:404",
+          "params": [
+            "sessionId",
+            "scenarioId"
+          ],
+          "returns": "PublicSessionState",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "handlePlayerMove",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:509",
+          "params": [
+            "sessionId",
+            "participantId",
+            "direction"
+          ],
+          "returns": "{ok,code?,message?,state?}",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "handlePlayerRollDice",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:583",
+          "params": [
+            "sessionId",
+            "participantId",
+            "diceType"
+          ],
+          "returns": "{ok,roll?,state?}",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "closeSession",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:630",
+          "params": [
+            "sessionId",
+            "ownerId"
+          ],
+          "returns": "{sessionId,status,savedAt}",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "getPublicState",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:668",
+          "params": [
+            "sessionId"
+          ],
+          "returns": "PublicSessionState",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "getMasterState",
+          "file": "apps/server/src/modules/sessions/session-engine.ts:739",
+          "params": [
+            "sessionId"
+          ],
+          "returns": "MasterSessionState",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "setupHandlers",
+          "file": "apps/server/src/modules/sessions/session.gateway.ts:99",
+          "params": [],
+          "returns": "void (registra 8 eventos de cliente)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "scheduleMasterTimeout",
+          "file": "apps/server/src/modules/sessions/session.gateway.ts:78",
+          "params": [
+            "sessionId"
+          ],
+          "returns": "void",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "LiveSession",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "room_code",
+              "type": "string(6)",
+              "required": true
+            },
+            {
+              "name": "control_mode",
+              "type": "LOCKED_NARRATION|PLAYER_TURN|FREE_EXPLORATION",
+              "required": true
+            },
+            {
+              "name": "active_player_id",
+              "type": "string|null",
+              "required": false
+            },
+            {
+              "name": "active_scenario_id",
+              "type": "string|null",
+              "required": false
+            },
+            {
+              "name": "dynamic_overrides_json",
+              "type": "DynamicOverrides",
+              "required": true
+            },
+            {
+              "name": "status",
+              "type": "active|closed",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "SessionParticipant",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "character_id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "player_token",
+              "type": "string(48 hex)",
+              "required": true
+            },
+            {
+              "name": "connection_status",
+              "type": "online|disconnected",
+              "required": true
+            },
+            {
+              "name": "can_move",
+              "type": "0|1",
+              "required": true
+            },
+            {
+              "name": "can_roll_dice",
+              "type": "0|1",
+              "required": true
+            },
+            {
+              "name": "requested_dice",
+              "type": "DiceType|null",
+              "required": false
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "SessionEvent",
+          "fields": [
+            {
+              "name": "type",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "actor_role",
+              "type": "HOST_MASTER|PLAYER|SYSTEM",
+              "required": true
+            },
+            {
+              "name": "payload_json",
+              "type": "object",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Máximo de 8 jogadores por sessão",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:26",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Dados rolados no servidor com crypto.randomInt",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:609",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "LOCKED_NARRATION bloqueia todo movimento e zera permissões",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:340",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Queda do Mestre por >10 s força LOCKED_NARRATION",
+          "location": "apps/server/src/modules/sessions/session.gateway.ts:78",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Movimento do jogador respeita limites, obstáculos, tiles sólidos e ocupação por outro personagem; NPC não bloqueia",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:545",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Mestre move tokens ignorando colisão; só valida limites",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:486",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Estado público nunca inclui privateNotes/loreSummary/marcos/player_token (RN-06)",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:664",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Troca de cenário reposiciona personagens fora do grid nos spawns e reinicia overrides",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:411",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Fechar sessão grava snapshot da campanha e força LOCKED_NARRATION",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:630",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "HOST_MASTER no WebSocket sem autenticação; sessionId exposto no estado público ACH-01",
+          "location": "apps/server/src/modules/sessions/session.gateway.ts:125",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Estado público inclui dynamicElements ocultos (vazamento) ACH-02",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:730",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Entrada de jogador exige masterAuth; sem fluxo público ACH-03",
+          "location": "apps/server/src/modules/sessions/session.routes.ts:40",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "requested_dice não é consumido após rolar ACH-11",
+          "location": "apps/server/src/modules/sessions/session-engine.ts:599",
+          "confidence": "inferred"
+        }
+      ],
+      "dependencies": [
+        "server-core",
+        "shared",
+        "campaigns",
+        "scenarios",
+        "characters"
+      ],
+      "algorithms": [
+        "Máquina de estados de controle com permissões derivadas",
+        "Resolução de colisão em 5 estágios",
+        "Código de sala sem caracteres ambíguos",
+        "Auto-lock por timeout de desconexão do Mestre",
+        "Realocação em spawns round-robin com clamp"
+      ],
+      "complexity": "high"
+    },
+    {
+      "name": "server-core",
+      "path": "apps/server/src",
+      "purpose": "Composição da aplicação, configuração por ambiente, SQLite + migrations, identidade do Mestre, armazenamento local, erros e logs",
+      "primary_files": [
+        "apps/server/src/app.ts",
+        "apps/server/src/index.ts",
+        "apps/server/src/config/env.ts",
+        "apps/server/src/db/database.ts",
+        "apps/server/src/middleware/master-identity.ts",
+        "apps/server/src/storage/asset-storage.ts",
+        "apps/server/src/utils/errors.ts",
+        "apps/server/src/utils/logger.ts",
+        "apps/server/src/db/migrations/001_initial_schema.sql"
+      ],
+      "functions": [
+        {
+          "name": "createServerApp",
+          "file": "apps/server/src/app.ts:21",
+          "params": [
+            "overrides?: Partial<ServerConfig>"
+          ],
+          "returns": "{app,httpServer,io,db,config,close}",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "loadConfig",
+          "file": "apps/server/src/config/env.ts:35",
+          "params": [
+            "overrides?"
+          ],
+          "returns": "ServerConfig",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "detectLocalLanIp",
+          "file": "apps/server/src/config/env.ts:19",
+          "params": [],
+          "returns": "string",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "openDatabase",
+          "file": "apps/server/src/db/database.ts:8",
+          "params": [
+            "dbPath"
+          ],
+          "returns": "DatabaseSync",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "runMigrations",
+          "file": "apps/server/src/db/database.ts:21",
+          "params": [
+            "db"
+          ],
+          "returns": "void",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "createMasterIdentityMiddleware",
+          "file": "apps/server/src/middleware/master-identity.ts:19",
+          "params": [
+            "authMode"
+          ],
+          "returns": "RequestHandler",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "errorHandler",
+          "file": "apps/server/src/utils/errors.ts:17",
+          "params": [
+            "err",
+            "req",
+            "res",
+            "next"
+          ],
+          "returns": "void",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "ServerConfig",
+          "fields": [
+            {
+              "name": "port",
+              "type": "number",
+              "required": true
+            },
+            {
+              "name": "host",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "authMode",
+              "type": "local|credentials",
+              "required": true
+            },
+            {
+              "name": "dataDir",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "uploadDir",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "publicBaseUrl",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "masterHeartbeatTimeoutMs",
+              "type": "number",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "MasterIdentity",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "role",
+              "type": "master",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "User",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "email",
+              "type": "string|null",
+              "required": false
+            },
+            {
+              "name": "password_hash",
+              "type": "string|null",
+              "required": false
+            },
+            {
+              "name": "role",
+              "type": "string",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "AUTH_MODE=local injeta local-master-1 em toda requisição /api",
+          "location": "apps/server/src/middleware/master-identity.ts:20",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "AUTH_MODE=credentials sempre retorna 401 (provedor inexistente)",
+          "location": "apps/server/src/middleware/master-identity.ts:33",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "AUTH_MODE desconhecido cai em local (falha aberta) ACH-13",
+          "location": "apps/server/src/config/env.ts:46",
+          "confidence": "inferred"
+        },
+        {
+          "description": "Migrations aplicadas por ordem de arquivo, sem transação por migration",
+          "location": "apps/server/src/db/database.ts:21",
+          "confidence": "inferred"
+        },
+        {
+          "description": "PRAGMA foreign_keys=ON; WAL fora de :memory:",
+          "location": "apps/server/src/db/database.ts:13",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Respostas 500 vazam err.message ACH-14",
+          "location": "apps/server/src/utils/errors.ts:62",
+          "confidence": "inferred"
+        },
+        {
+          "description": "AI_PROVIDER/AI_API_KEY declaradas mas não lidas",
+          "location": ".env.example",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "shared",
+        "campaigns",
+        "characters",
+        "scenarios",
+        "sessions"
+      ],
+      "algorithms": [
+        "Detecção de IPv4 da LAN para URL de convite"
+      ],
+      "complexity": "medium"
+    },
+    {
+      "name": "shared",
+      "path": "packages/shared/src",
+      "purpose": "Contratos compartilhados: schemas Zod, tipos de domínio/DTO e catálogo de tilesets/sprites",
+      "primary_files": [
+        "packages/shared/src/schemas.ts",
+        "packages/shared/src/tilesets.ts",
+        "packages/shared/src/index.ts"
+      ],
+      "functions": [
+        {
+          "name": "createEmptyGroundGrid",
+          "file": "packages/shared/src/tilesets.ts:97",
+          "params": [
+            "width",
+            "height",
+            "fillTileId=0"
+          ],
+          "returns": "number[][]",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "PublicSessionState",
+          "fields": [
+            {
+              "name": "sessionId",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "roomCode",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "inviteUrl",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "controlMode",
+              "type": "ControlMode",
+              "required": true
+            },
+            {
+              "name": "activeScenario",
+              "type": "Scenario2D|null",
+              "required": true
+            },
+            {
+              "name": "tokens",
+              "type": "SessionTokenView[]",
+              "required": true
+            },
+            {
+              "name": "participants",
+              "type": "PublicParticipant[]",
+              "required": true
+            },
+            {
+              "name": "masterConnected",
+              "type": "boolean",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "MasterSessionState",
+          "fields": [
+            {
+              "name": "privateNotes",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "loreSummary",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "milestones",
+              "type": "StoryMilestone[]",
+              "required": true
+            },
+            {
+              "name": "recentEvents",
+              "type": "SessionEventRecord[]",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "CampaignContextPayload",
+          "fields": [
+            {
+              "name": "campaign",
+              "type": "object",
+              "required": true
+            },
+            {
+              "name": "memory",
+              "type": "object",
+              "required": true
+            },
+            {
+              "name": "milestones",
+              "type": "array",
+              "required": true
+            },
+            {
+              "name": "characters",
+              "type": "array",
+              "required": true
+            },
+            {
+              "name": "scenarios",
+              "type": "array",
+              "required": true
+            }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Grid de cenário 6–40 × 6–30",
+          "location": "packages/shared/src/schemas.ts:93",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Dados D4–D20 com DICE_SIDES",
+          "location": "packages/shared/src/schemas.ts:12",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Tiles sólidos por tema definem bloqueio de movimento",
+          "location": "packages/shared/src/tilesets.ts:27",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Update*Schema = partial() reaplica defaults ACH-06",
+          "location": "packages/shared/src/schemas.ts:106",
+          "confidence": "inferred"
+        },
+        {
+          "description": "status 'paused' declarado e nunca usado ACH-12",
+          "location": "packages/shared/src/schemas.ts:298",
+          "confidence": "inferred"
+        }
+      ],
+      "dependencies": [],
+      "algorithms": [],
+      "complexity": "low"
+    },
+    {
+      "name": "web",
+      "path": "apps/web/src",
+      "purpose": "SPA React do Mestre: campanhas, preparação (marcos, cenários, memória, personagens) e painel ao vivo com canvas 2D",
+      "primary_files": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/api/client.ts",
+        "apps/web/src/api/socket.ts",
+        "apps/web/src/pages/CampaignsPage.tsx",
+        "apps/web/src/pages/CampaignPrepPage.tsx",
+        "apps/web/src/pages/LiveSessionPage.tsx",
+        "apps/web/src/components/PixelMapCanvas.tsx",
+        "apps/web/src/components/ScenarioEditorCanvas.tsx",
+        "apps/web/src/utils/draftStorage.ts"
+      ],
+      "functions": [
+        {
+          "name": "request",
+          "file": "apps/web/src/api/client.ts:25",
+          "params": [
+            "url",
+            "options",
+            "timeoutMs=5000"
+          ],
+          "returns": "Promise<T> (ApiError)",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "createMasterSocket",
+          "file": "apps/web/src/api/socket.ts:3",
+          "params": [
+            "sessionId"
+          ],
+          "returns": "Socket",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "saveDraft/loadDraft/clearDraft",
+          "file": "apps/web/src/utils/draftStorage.ts",
+          "params": [
+            "key",
+            "value?"
+          ],
+          "returns": "localStorage rpg_draft:*",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "PixelMapCanvas",
+          "file": "apps/web/src/components/PixelMapCanvas.tsx:24",
+          "params": [
+            "scenario",
+            "tokens",
+            "elementVisibility",
+            "atmosphere",
+            "showHiddenForMaster"
+          ],
+          "returns": "JSX canvas 7 camadas",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ScenarioEditorCanvas",
+          "file": "apps/web/src/components/ScenarioEditorCanvas.tsx:24",
+          "params": [
+            "campaignId",
+            "initialScenario",
+            "initialMode",
+            "onSaved"
+          ],
+          "returns": "JSX editor",
+          "confidence": "confirmed"
+        },
+        {
+          "name": "LiveSessionPage",
+          "file": "apps/web/src/pages/LiveSessionPage.tsx:37",
+          "params": [
+            "sessionId",
+            "campaignId",
+            "onExitSession"
+          ],
+          "returns": "JSX painel ao vivo",
+          "confidence": "confirmed"
+        }
+      ],
+      "entities": [
+        {
+          "name": "ViewState",
+          "fields": [
+            {
+              "name": "view",
+              "type": "campaigns|prep|live",
+              "required": true
+            },
+            {
+              "name": "campaignId",
+              "type": "string",
+              "required": false
+            },
+            {
+              "name": "sessionId",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "confidence": "confirmed"
+        },
+        {
+          "name": "ApiError",
+          "fields": [
+            {
+              "name": "status",
+              "type": "number",
+              "required": true
+            },
+            {
+              "name": "code",
+              "type": "string",
+              "required": true
+            },
+            {
+              "name": "details",
+              "type": "array",
+              "required": false
+            }
+          ],
+          "confidence": "confirmed"
+        }
+      ],
+      "business_rules": [
+        {
+          "description": "Timeout de requisição 5 s (upload 15 s); falha preserva rascunho em localStorage",
+          "location": "apps/web/src/api/client.ts:11",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Heartbeat do Mestre a cada 3 s",
+          "location": "apps/web/src/pages/LiveSessionPage.tsx:64",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Editor recorta camadas ao reduzir grid; envio de imagem força image_grid/custom",
+          "location": "apps/web/src/components/ScenarioEditorCanvas.tsx:80",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Rascunho local de memória prevalece sobre o servidor ao carregar",
+          "location": "apps/web/src/pages/CampaignPrepPage.tsx:83",
+          "confidence": "inferred"
+        },
+        {
+          "description": "Sem rota /join/:code nem cliente de jogador/mesa ACH-10",
+          "location": "apps/web/src/App.tsx",
+          "confidence": "confirmed"
+        },
+        {
+          "description": "Ocultação de elementos secretos depende do cliente (showHiddenForMaster)",
+          "location": "apps/web/src/components/PixelMapCanvas.tsx:122",
+          "confidence": "confirmed"
+        }
+      ],
+      "dependencies": [
+        "shared"
+      ],
+      "algorithms": [
+        "Renderização em camadas no canvas",
+        "Edição de grade com pincéis e redimensionamento"
+      ],
+      "complexity": "medium"
+    }
+  ]
+}

@@ -8,16 +8,117 @@
   "doc_level": "completo",
   "output_folder": "_reversa_sdd",
   "forward_folder": "_reversa_forward",
-  "phase": null,
-  "completed": [],
-  "pending": [
+  "phase": "geracao",
+  "completed": [
     "reconhecimento",
     "escavacao",
-    "interpretacao",
+    "interpretacao"
+  ],
+  "pending": [
     "geracao",
     "revisao"
   ],
-  "checkpoints": {},
+  "checkpoints": {
+    "scout": {
+      "completed_at": "2026-12-04T11:35:00Z",
+      "files": [
+        "_reversa_sdd/inventory.md",
+        "_reversa_sdd/dependencies.md",
+        ".reversa/context/surface.json"
+      ]
+    },
+    "archaeologist": {
+      "completed_at": "2026-12-04T11:55:00Z",
+      "modules_analyzed": [
+        "campaigns",
+        "characters",
+        "scenarios",
+        "sessions",
+        "server-core",
+        "shared",
+        "web"
+      ],
+      "modules_pending": [],
+      "files": [
+        "_reversa_sdd/code-analysis.md",
+        "_reversa_sdd/data-dictionary.md",
+        "_reversa_sdd/flowcharts/sessions.md",
+        "_reversa_sdd/flowcharts/campaigns.md",
+        "_reversa_sdd/flowcharts/characters.md",
+        "_reversa_sdd/flowcharts/scenarios.md",
+        "_reversa_sdd/flowcharts/server-core.md",
+        "_reversa_sdd/flowcharts/shared.md",
+        "_reversa_sdd/flowcharts/web.md",
+        ".reversa/context/modules.json"
+      ]
+    },
+    "detective": {
+      "completed_at": "2026-12-04T12:20:00Z",
+      "files": [
+        "_reversa_sdd/domain.md",
+        "_reversa_sdd/state-machines.md",
+        "_reversa_sdd/permissions.md",
+        "_reversa_sdd/adrs/README.md",
+        "_reversa_sdd/adrs/001-monorepo-npm-workspaces.md",
+        "_reversa_sdd/adrs/002-sqlite-nativo.md",
+        "_reversa_sdd/adrs/003-socketio-namespace-session.md",
+        "_reversa_sdd/adrs/004-session-engine-autoritativo.md",
+        "_reversa_sdd/adrs/005-projecao-publica-vs-privada.md",
+        "_reversa_sdd/adrs/006-canvas2d-sprites-procedurais.md",
+        "_reversa_sdd/adrs/007-auth-mode-local.md",
+        "_reversa_sdd/adrs/008-zod-na-borda.md",
+        "_reversa_sdd/adrs/009-cenarios-hibridos-e-upload.md",
+        "_reversa_sdd/adrs/010-auto-lock-queda-mestre.md",
+        "_reversa_sdd/adrs/011-rascunho-local-timeout.md",
+        "_reversa_sdd/adrs/012-codigo-sala-e-token.md"
+      ]
+    },
+    "architect": {
+      "completed_at": "2026-12-04T12:45:00Z",
+      "files": [
+        "_reversa_sdd/architecture.md",
+        "_reversa_sdd/c4-context.md",
+        "_reversa_sdd/c4-containers.md",
+        "_reversa_sdd/c4-components.md",
+        "_reversa_sdd/erd-complete.md",
+        "_reversa_sdd/integrations.md",
+        "_reversa_sdd/traceability/spec-impact-matrix.md"
+      ]
+    }
+  },
+  "redator_progress": {
+    "total_units": 14,
+    "total_files": 55,
+    "completed_count": 23,
+    "last_completed": "_reversa_sdd/sessoes/contracts.md",
+    "next_item": "_reversa_sdd/sessoes/questions.md",
+    "completed_files": [
+      "_reversa_sdd/campanhas/requirements.md",
+      "_reversa_sdd/campanhas/design.md",
+      "_reversa_sdd/campanhas/tasks.md",
+      "_reversa_sdd/campanhas/contracts.md",
+      "_reversa_sdd/campanhas/questions.md",
+      "_reversa_sdd/campanhas/marcos-narrativos/requirements.md",
+      "_reversa_sdd/campanhas/marcos-narrativos/design.md",
+      "_reversa_sdd/campanhas/marcos-narrativos/tasks.md",
+      "_reversa_sdd/campanhas/memoria-e-contexto-ia/requirements.md",
+      "_reversa_sdd/campanhas/memoria-e-contexto-ia/design.md",
+      "_reversa_sdd/campanhas/memoria-e-contexto-ia/tasks.md",
+      "_reversa_sdd/personagens/requirements.md",
+      "_reversa_sdd/personagens/design.md",
+      "_reversa_sdd/personagens/tasks.md",
+      "_reversa_sdd/personagens/contracts.md",
+      "_reversa_sdd/cenarios/requirements.md",
+      "_reversa_sdd/cenarios/design.md",
+      "_reversa_sdd/cenarios/tasks.md",
+      "_reversa_sdd/cenarios/contracts.md",
+      "_reversa_sdd/sessoes/requirements.md",
+      "_reversa_sdd/sessoes/design.md",
+      "_reversa_sdd/sessoes/tasks.md",
+      "_reversa_sdd/sessoes/contracts.md"
+    ],
+    "updated_at": "2026-12-04T20:56:00-03:00"
+  },
   "newproject_progress": {
     "mode": "guiado",
     "stage": "done",

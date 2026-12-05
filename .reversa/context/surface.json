@@ -1,0 +1,61 @@
+{
+  "generated_by": "reversa-scout",
+  "generated_at": "2026-12-04T08:35:00-03:00",
+  "project": "RPG Game",
+  "languages": [
+    {"name": "TypeScript", "files": 37, "extensions": [".ts", ".tsx"]},
+    {"name": "SQL", "files": 1, "extensions": [".sql"]}
+  ],
+  "primary_language": "TypeScript",
+  "frameworks": [
+    {"name": "Express", "version": "5.3.0", "role": "backend-http"},
+    {"name": "Socket.IO", "version": "4.8.4", "role": "realtime"},
+    {"name": "React", "version": "19.3.1", "role": "frontend"},
+    {"name": "Vite", "version": "6.4.6", "role": "bundler"},
+    {"name": "Tailwind CSS", "version": "4.3.5", "role": "styling"},
+    {"name": "Zod", "version": "3.25.76", "role": "validation"}
+  ],
+  "package_managers": ["npm"],
+  "monorepo": {"tool": "npm-workspaces", "workspaces": ["packages/shared", "apps/server", "apps/web"]},
+  "modules": [
+    {"name": "campaigns", "path": "apps/server/src/modules/campaigns", "lines": 575},
+    {"name": "characters", "path": "apps/server/src/modules/characters", "lines": 211},
+    {"name": "scenarios", "path": "apps/server/src/modules/scenarios", "lines": 263},
+    {"name": "sessions", "path": "apps/server/src/modules/sessions", "lines": 1114},
+    {"name": "server-core", "path": "apps/server/src", "note": "app, index, config, db, middleware, storage, utils", "lines": 422},
+    {"name": "shared", "path": "packages/shared/src", "lines": 477},
+    {"name": "web", "path": "apps/web/src", "lines": 2809}
+  ],
+  "entry_points": [
+    "apps/server/src/index.ts",
+    "apps/server/src/app.ts",
+    "apps/web/index.html",
+    "apps/web/src/main.tsx"
+  ],
+  "config_files": [".env.example", "tsconfig.base.json", "apps/web/vite.config.ts", "apps/server/src/config/env.ts"],
+  "ci_cd": [],
+  "docker": false,
+  "database": {
+    "present": true,
+    "engine": "SQLite (node:sqlite, WAL)",
+    "schema_files": ["apps/server/src/db/migrations/001_initial_schema.sql"],
+    "tables": ["schema_migrations", "users", "campaigns", "story_milestones", "campaign_memory", "scenarios_2d", "characters", "live_sessions", "session_participants", "session_events"]
+  },
+  "external_integrations": [],
+  "reserved_integrations": [{"name": "AI provider (cloud API)", "evidence": [".env.example"], "status": "reserved-feature-002"}],
+  "tests": {
+    "framework": "node:test + tsx",
+    "files": ["apps/server/tests/master-api.test.ts", "apps/server/tests/session-engine.test.ts", "apps/server/tests/realtime-session.test.ts"],
+    "frontend_tests": 0,
+    "coverage_measured": false
+  },
+  "existing_reversa_artifacts": ["_reversa_sdd/prd.md", "_reversa_sdd/sdd/", "_reversa_sdd/addenda/001-painel-do-mestre.md", "_reversa_forward/001-painel-do-mestre/"],
+  "organization_suggestion": {
+    "granularity": "hybrid",
+    "rationale": "Pastas de domínio em apps/server/src/modules coexistem com roteamento Express centralizado e eventos Socket.IO.",
+    "signals": [
+      {"type": "module", "evidence": ["apps/server/src/modules/campaigns", "apps/server/src/modules/characters", "apps/server/src/modules/scenarios", "apps/server/src/modules/sessions"]},
+      {"type": "endpoint", "evidence": ["apps/server/src/app.ts", "apps/server/src/modules/campaigns/campaign.routes.ts", "apps/server/src/modules/sessions/session.routes.ts"]}
+    ]
+  }
+}
